@@ -19,8 +19,25 @@ const args = cmd.slice(cmd.search(PUSH)).replace(PUSH, '').split(/[;&|]/)[0].tri
 const toMain = args.some(a => /(^|:)main$/.test(a)) || (args.length < 2 && branch === 'main');
 if (!toMain) process.exit(0);
 
-const run = spawnSync(process.execPath, ['test/run.mjs'], { cwd: dir, encoding: 'utf8', timeout: 1080000 });
-if (run.status === 0) process.exit(0);
+// Il limite va alzato insieme al timeout in .claude/settings.json (in secondi, un po' più largo).
+const LIMITE = 1080000;
+const inizio = Date.now();
+const run = spawnSync(process.execPath, ['test/run.mjs'], { cwd: dir, encoding: 'utf8', timeout: LIMITE });
+const durata = Date.now() - inizio;
+if (run.status === 0) {
+  // Oltre l'80% del limite: avvisa prima che la suite superi il tempo e blocchi il push.
+  if (durata > LIMITE * 0.8) {
+    const min = x => Math.round(x / 60000);
+    const nota = `I test sono passati, ma hanno impiegato ${min(durata)} minuti su ${min(LIMITE)} di limite. Proponi a Diego di alzare il limite in .claude/hooks/test-prima-del-push.mjs e in .claude/settings.json.`;
+    process.stdout.write(JSON.stringify({ systemMessage: nota, hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: nota } }));
+  }
+  process.exit(0);
+}
+if (run.error?.code === 'ETIMEDOUT') {
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
+    permissionDecisionReason: `Pubblicazione su main bloccata: i test hanno superato il limite di ${Math.round(LIMITE / 60000)} minuti (non è detto che qualcosa sia rotto). Proponi a Diego di alzare il limite in .claude/hooks/test-prima-del-push.mjs e in .claude/settings.json.` } }));
+  process.exit(0);
+}
 const out = (run.stdout || '') + (run.stderr || '');
 const failed = out.split('\n').filter(l => /FAIL|EADDRINUSE|Error/.test(l)).slice(0, 15).join('\n');
 process.stdout.write(JSON.stringify({
