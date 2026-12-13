@@ -22,6 +22,17 @@ export default async function ({ browser }) {
   // v92: il modello Excel sempre dalla rete (mai in cache, mai sostituito da index.html se la rete è lenta)
   await p.evaluate(() => fetch('modello-libri.xlsx').then(r => r.arrayBuffer())); await p.waitForTimeout(300);
   ok('service worker: il modello Excel non finisce in cache', !(await p.evaluate(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match('modello-libri.xlsx')) return true; return false; })));
+  // v108: font e Firebase nella cache delle librerie, che non si sfoltisce; le copertine nella loro (max 400, le più vecchie se ne vanno)
+  await ctx.route(/fonts\.gstatic\.com|cdn\.jsdelivr\.net|covers\.openlibrary\.org/, r => r.fulfill({ status: 200, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: 'x' }));
+  const dove = await p.evaluate(async () => {
+    const u = ['https://fonts.gstatic.com/s/prova.woff2', 'https://cdn.jsdelivr.net/npm/firebase@10/firebase-app-compat.js', 'https://covers.openlibrary.org/b/id/1-M.jpg'];
+    for (const x of u) await fetch(x).then(r => r.text()).catch(() => '');
+    await new Promise(r => setTimeout(r, 300));
+    const out = []; for (const x of u) { const k = []; for (const n of await caches.keys()) if (await (await caches.open(n)).match(x)) k.push(n); out.push(k.join()); } return out;
+  });
+  ok('service worker: font e Firebase nella cache delle librerie, non tra le copertine', dove[0] === 'libreria-lib-v1' && dove[1] === 'libreria-lib-v1', JSON.stringify(dove));
+  ok('service worker: le copertine restano nella loro cache', dove[2] === 'libreria-asset-v1', JSON.stringify(dove));
+  await ctx.unroute(/fonts\.gstatic\.com|cdn\.jsdelivr\.net|covers\.openlibrary\.org/);
   // v93: l'app si apre dalla copia sul telefono (niente attesa della rete); le versioni nuove arrivano con «Aggiorna»
   const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   // v93: cloud.js (la sincronizzazione) è tra i file di ogni versione, scaricato fresco: mai una sincronizzazione vecchia con un'app nuova

@@ -2139,7 +2139,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     $("#scrim").onclick = e => { if (e.target.id === "scrim") dismissSheet(); };
     document.addEventListener("keydown", escClose);
     document.body.style.overflow = "hidden";
-    return $(".sheet", layer);
+    // v108: per VoiceOver e tastiera la scheda prende il nome dal suo titolo, il focus entra e lo sfondo diventa inerte
+    const sheet = $(".sheet", layer), h = $("h1, h2", sheet);
+    if (h) { h.id = h.id || "sheet-t"; h.tabIndex = -1; sheet.setAttribute("aria-labelledby", h.id); } else sheet.tabIndex = -1;
+    $(".wrap").inert = $("#dock").inert = true;
+    (h || sheet).focus({ preventScroll: true });
+    return sheet;
   }
   function escClose(e) { if (e.key === "Escape") dismissSheet(); }
   // Ricorda lo stato iniziale dei campi: se l'utente chiude (sfondo, Esc, Chiudi) dopo aver cambiato qualcosa, chiede cosa fare.
@@ -2172,6 +2177,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     sheetGuard = null;
     if (stopScan) stopScan();
     document.removeEventListener("keydown", escClose); document.body.style.overflow = "";
+    $(".wrap").inert = $("#dock").inert = false;
     const scrim = $("#scrim");
     const done = () => { if (scrim && scrim.isConnected) scrim.remove(); };
     if (scrim && !matchMedia("(prefers-reduced-motion: reduce)").matches) { scrim.classList.add("closing"); setTimeout(done, 180); } else done();
@@ -2874,7 +2880,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     // La fotocamera può partire solo da un tocco dell'utente: la pressione prolungata apre la scheda con il pulsante ISBN in evidenza.
     if (sb && !sb.hidden) loadZXing().catch(() => {}); // libreria del lettore pronta prima del tocco
     if (scan && sb && !sb.hidden) toast("Tocca «Codice» per inquadrare il codice a barre");
-    if (!scan) setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || !sheet.contains(a)) $("#s-q", sheet).focus(); }, 50); // non rubo il cursore a un campo già scelto
+    if (!scan) setTimeout(() => { const a = document.activeElement; if (!a || !sheet.contains(a) || !a.matches("input, textarea, select")) $("#s-q", sheet).focus(); }, 50); // non rubo il cursore a un campo già scelto
     $("#a-cancel", sheet).onclick = dismissSheet;
     $("#a-save", sheet).onclick = () => {
       if (badYear(sheet) || badDates(sheet)) return;
@@ -3537,7 +3543,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <h3>Mentre leggi</h3>
         <p>In alto trovi il libro in lettura: sposta la barra o tocca <b>+10</b> per aggiornare la pagina. Quando non stai leggendo nulla, «Cosa leggo adesso?» ti propone il prossimo libro; scorri con il dito tra le proposte.</p>
         <h3>Aggiungere libri</h3>
-        <p>Tocca <b>+</b> e cerca per titolo, autore o ISBN, oppure inquadra il codice a barre con «ISBN». Se non lo trovi, «Inserisci a mano». Una lista intera la carichi da Altro → Carica da un file (Excel, CSV di Goodreads o backup).</p>
+        <p>Tocca <b>+</b> e cerca per titolo, autore o ISBN, oppure inquadra il codice a barre con «Codice». Se non lo trovi, «Inserisci a mano». Una lista intera la carichi da Altro → Carica da un file (Excel, CSV di Goodreads o backup).</p>
         <h3>Sincronizzazione</h3>
         <p>Da collegato, ogni modifica va nel cloud e arriva sugli altri dispositivi. Il simbolo della nuvola in alto ti dice se è tutto salvato, se ci sono modifiche in attesa o se sei senza rete: toccandolo apri l'Account.</p>
         <h3>Se qualcosa va storto</h3>

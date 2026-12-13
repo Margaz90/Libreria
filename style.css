@@ -375,6 +375,7 @@ h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 
 .uscita .btn { align-self: flex-start; }
 
 /* Schede a comparsa */
+.sheet:focus, .sheet [tabindex="-1"]:focus { outline: none; } /* v108: focus messo dal codice all'apertura, non dal tasto Tab */
 .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--surface); width: 100%; max-width: 560px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 18px 18px 0 0; padding: 20px 16px calc(24px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 14px; }
 @media (min-width: 640px) { .scrim { align-items: center; } .sheet { border-radius: 18px; } }

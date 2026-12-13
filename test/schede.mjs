@@ -98,7 +98,34 @@ async function stima(browser) {
   await p.close2();
 }
 
+
+// v108: schede accessibili (VoiceOver e tastiera): il focus entra, lo sfondo è inerte, la scheda ha un nome; i pallini parlano.
+async function accessibili(browser) {
+  const p = await newPage(browser);
+  await load(p, [{ added: 1, rating: 3, id: 'a1', title: 'Il nome giusto', author: 'A', status: 'letto', pages: 100 }]);
+  await openBook(p, 'a1'); await p.waitForTimeout(250);
+  const s = await p.evaluate(() => {
+    const sh = document.querySelector('#layer .sheet'), id = sh.getAttribute('aria-labelledby'), t = id && document.getElementById(id);
+    return { dentro: sh.contains(document.activeElement), wrap: document.querySelector('.wrap').inert, dock: document.querySelector('#dock').inert, nome: t ? t.textContent.trim() : '' };
+  });
+  ok('scheda: il focus entra nella scheda', s.dentro);
+  ok('scheda: dietro, libreria e barra in basso sono inerti', s.wrap && s.dock, JSON.stringify(s));
+  ok('scheda: il nome della scheda è il titolo del libro', s.nome === 'Il nome giusto', s.nome);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  const c = await p.evaluate(() => ({ wrap: document.querySelector('.wrap').inert, dock: document.querySelector('#dock').inert, su: document.activeElement?.dataset?.id }));
+  ok('scheda chiusa: lo sfondo torna attivo e il focus torna al libro', !c.wrap && !c.dock && c.su === 'a1', JSON.stringify(c));
+  await p.locator('#dock [data-act="more"]').click(); await p.waitForSelector('.sheet');
+  const n = await p.evaluate(() => { const id = document.querySelector('#layer .sheet').getAttribute('aria-labelledby'); return id ? document.getElementById(id).textContent.trim() : ''; });
+  ok('Altro: la scheda si chiama «Altro»', n === 'Altro', n);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  const d = await p.evaluate(() => [document.querySelector('#nov-dot').textContent, document.querySelector('#archive-dot').textContent]);
+  ok('pallini: dicono a VoiceOver cosa segnalano', /novità/i.test(d[0]) && /backup/i.test(d[1]), JSON.stringify(d));
+  ok('accessibilità delle schede: nessun errore in console', !p.errs.length, p.errs.join(' / '));
+  await p.close2();
+}
+
 export default async function ({ browser }) {
+  await accessibili(browser);
   await segnale(browser);
   await stima(browser);
   const p = await newPage(browser);

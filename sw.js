@@ -1,12 +1,12 @@
 /* Service worker della Libreria di Diego.
    - File dell'app (v93): copia sul telefono prima, così l'app si apre subito anche con poca rete; la prima volta dalla rete.
      Una versione nuova (VERSION) si scarica intera all'installazione, fresca dal server, e arriva con «Aggiorna».
-   - Font e copertine: copia locale prima, rete solo la prima volta.
+   - Font, Firebase e copertine: copia locale prima, rete solo la prima volta.
    - Ricerche su Google Books: sempre dalla rete. */
-const VERSION = "v107";
+const VERSION = "v108";
 const SHELL = `libreria-shell-${VERSION}`;
 const ASSETS = "libreria-asset-v1";
-const LIBS = "libreria-lib-v1"; // lettore ISBN: resta in cache tra una versione e l'altra, così funziona anche offline
+const LIBS = "libreria-lib-v1"; // lettore ISBN, font e Firebase: restano in cache tra una versione e l'altra, così funziona anche offline
 const SHELL_FILES = ["./", "index.html", "style.css", "app.js", "cloud.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"]; // cloud.js (v93): sincronizzazione sempre della stessa versione dell'app
 const MAX_ASSETS = 400;
 
@@ -79,10 +79,14 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (url.hostname === "www.googleapis.com") return; // ricerche: solo rete
-  if (url.hostname.endsWith("fonts.googleapis.com") || url.hostname.endsWith("fonts.gstatic.com") ||
-      url.hostname.endsWith("books.google.com") || url.hostname.endsWith("books.googleusercontent.com") ||
+  // Font e SDK di Firebase (v108): nella cache delle librerie, che non si sfoltisce; tra le copertine sparivano per primi
+  if (url.hostname.endsWith("fonts.googleapis.com") || url.hostname.endsWith("fonts.gstatic.com") || url.hostname === "cdn.jsdelivr.net") {
+    e.respondWith(cacheFirst(req, LIBS));
+    return;
+  }
+  if (url.hostname.endsWith("books.google.com") || url.hostname.endsWith("books.googleusercontent.com") ||
       url.hostname.endsWith("covers.openlibrary.org") || url.hostname.endsWith("archive.org") ||
-      url.hostname.endsWith("mzstatic.com") || url.hostname === "cdn.jsdelivr.net") { // SDK di Firebase: caricato solo all'accesso, poi in cache
+      url.hostname.endsWith("mzstatic.com")) {
     e.respondWith(cacheFirst(req));
   }
 });

@@ -61,6 +61,7 @@ async function aiuto(browser) {
   await p.locator('.sheet [data-m=aiuto]').click(); await p.waitForTimeout(300);
   const t = await p.locator('.sheet').innerText();
   ok('«Come funziona»: gesti, aggiunta, sincronizzazione, copie e scorciatoie', (await p.locator('.sheet h2').innerText()) === 'Come funziona' && /tieni premuto/i.test(t) && /ISBN/.test(t) && /cloud/i.test(t) && /Annulla una modifica/.test(t) && /Scorciatoie/i.test(t), t.slice(0, 200));
+  ok('«Come funziona»: il pulsante dello scanner si chiama «Codice», come in Nuovo libro (v108)', /con «Codice»/.test(t) && !/con «ISBN»/.test(t), t.match(/inquadra[^.]*/)?.[0]);
   ok('«Come funziona»: con «‹ Altro» e il link alla privacy', (await p.locator('.sheet .indietro').count()) === 1 && (await p.locator('.sheet a[href="privacy.html"]').count()) === 1);
   ok('aiuto: nessun errore in console', !p.errs.length, p.errs.join(' / '));
   await p.close2();
