@@ -715,7 +715,7 @@
     const n = leggiNovita(), v = novitaVisibili(n), oggi = today();
     const votati = state.books.filter(b => b.status === "letto" && Number(b.rating) > 0).length;
     // «Dalla tua libreria» (v109): i seguiti delle serie; la pila dei Da leggere solo se la sezione sarebbe vuota.
-    const dl = dallaLibreria(state.books);
+    const dl = dallaLibreria(state.books, LINGUA);
     const daLibreria = vuota => {
       const seg = dl.seguiti.filter(x => !v.proposte.concat(v.uscite).some(y => stessoLibro(y, x))).map(x => `<article class="nov-card">${coverHTML({ id: x.id, title: x.title, author: x.author }, 200)}<b>${esc(x.title)}</b><span>${esc(x.author)}</span><i class="nov-why">${esc(x.perche)}</i>${wishBtn(x)}</article>`);
       const pila = vuota ? dl.pila.map(({ book: b, perche }) => `<article class="nov-card"><button class="nov-open" type="button" data-libro="${esc(b.id)}" aria-label="Apri «${esc(b.title)}»">${coverHTML(b, 200)}</button><b><button class="nov-tit" type="button" data-libro="${esc(b.id)}">${esc(b.title)}</button></b><span>${esc(b.author || "")}</span><i class="nov-why">${esc(perche)}</i></article>`) : [];
@@ -764,7 +764,7 @@
     $('[data-pop="vedi"]', sheet).onclick = () => { closeSheet(); setView("novita"); };
     $('[data-pop="chiudi"]', sheet).onclick = () => closeSheet();
   }
-  const tutteNovita = n => n.uscite.concat(n.proposte, n.originali, n.riserva, dallaLibreria(state.books).seguiti);
+  const tutteNovita = n => n.uscite.concat(n.proposte, n.originali, n.riserva, dallaLibreria(state.books, LINGUA).seguiti);
   // Scheda di dettaglio di una novità (v87): solo lettura, dai dati già salvati dal giro (anche offline).
   function apriDettaglioNovita(id) {
     const n = leggiNovita(), x = tutteNovita(n).find(y => y && y.id === id); if (!x) return;
@@ -1783,11 +1783,23 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     while (out.length < 3 && pile.length) take(pile[Math.floor(rnd() * pile.length) % pile.length], "caso", "A caso");
     return out;
   }
+  // Un libro della tua libreria sembra in italiano? La trama, se se ne riconosce la lingua; altrimenti il titolo: niente parole
+  // inglesi tipiche e almeno un terzo delle parole che finisce in vocale («Slow Horses» no, «Il ritorno di Jack Reacher» sì). v110.
+  const EN_TITOLO = new Set(["the", "of", "and", "with", "from", "for", "to", "on", "at", "by", "an", "my", "your", "his", "her", "our", "their", "is", "are", "was", "this", "that", "what", "how", "who", "when", "where"]);
+  const FUNZ_IT = new Set(["per", "con", "non", "del", "nel", "dal", "sul", "col"]);
+  function pareItaliano(titolo, trama) {
+    const l = linguaTesto(trama); if (l) return l === "it";
+    const w = String(titolo || "").toLowerCase().match(/[a-zàâçèéêëìîïòôùûü]+/g) || [];
+    if (w.some(x => EN_TITOLO.has(x))) return false;
+    const pieni = w.filter(x => x.length > 2 && !FUNZ_IT.has(x));
+    return !pieni.length || pieni.filter(x => /[aeiouàèéìòù]$/.test(x)).length * 3 >= pieni.length;
+  }
   // «Dalla tua libreria» nelle Novità (v109): i seguiti confermati dei Letti che non hai ancora (max 4, dal letto più di recente)
   // e la pila scelta come in «Cosa leggo adesso?» (la sezione la mostra solo se altrimenti sarebbe vuota). Funzione pura.
-  function dallaLibreria(books) {
+  function dallaLibreria(books, lingua = "it") {
+    const ok = (t, tr) => lingua !== "it" || pareItaliano(t, tr); // v110: solo libri in italiano
     const seguiti = [];
-    const letti = books.filter(b => b.status === "letto" && b.seriesNext).sort((a, b) => String(b.finished || "").localeCompare(String(a.finished || "")));
+    const letti = books.filter(b => b.status === "letto" && b.seriesNext && ok(b.seriesNext)).sort((a, b) => String(b.finished || "").localeCompare(String(a.finished || "")));
     for (const b of letti) {
       if (seguiti.length >= 4) break;
       if (books.some(x => sameTitle(x.title, b.seriesNext)) || seguiti.some(x => sameTitle(x.title, b.seriesNext))) continue;
@@ -1795,7 +1807,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       seguiti.push({ id: "s:" + (b.id || norm(b.title)), title: b.seriesNext, author: b.author || "", perche: `Il seguito di «${b.title}»`,
         ...(b.series ? { series: b.series } : {}), ...(b.series && Number.isInteger(n) && String(b.seriesNo).trim() !== "" ? { seriesNo: String(n + 1) } : {}) });
     }
-    return { seguiti, pila: nextBooks(books, [], () => 0).map(x => ({ book: x.book, perche: x.reason })) };
+    return { seguiti, pila: nextBooks(books.filter(b => b.status !== "da-leggere" || ok(b.title, b.synopsis)), [], () => 0).map(x => ({ book: x.book, perche: x.reason })) };
   }
   window.libreriaNext = Object.freeze({ next: nextBooks });
   // Stesso libro: senza articolo né sottotitolo; per inizio solo da 8 caratteri.
