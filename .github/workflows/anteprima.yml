@@ -6,6 +6,11 @@ name: Anteprima su Firebase Hosting
 on:
   push:
     branches: [anteprima]
+  # Ogni lunedì ripubblica il branch «anteprima»: il canale non scade e l'indirizzo resta lo stesso
+  # (scaduto, Firebase ne crea uno nuovo e i passi di docs/anteprima-passi.md vanno rifatti; successo il 20 dicembre 2026).
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -13,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: anteprima
       - uses: FirebaseExtended/action-hosting-deploy@v0
         id: deploy
         with:

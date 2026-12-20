@@ -82,8 +82,9 @@
   // </regole>
   // Dove gira l'app (v90): sul sito Firebase l'accesso con Google funziona anche nell'app installata su iPhone.
   // <regole>
-  const SITI = { "mylibrary-2ea05.web.app": "firebase", "mylibrary-2ea05.firebaseapp.com": "firebase", "mylibrary-2ea05--anteprima-roidf2ds.web.app": "firebase", "margaz90.github.io": "vecchio" }; // l'anteprima (docs/anteprima-passi.md) si comporta come il sito vero
-  const sitoDi = h => { const k = String(h || "").toLowerCase(); return Object.hasOwn(SITI, k) ? SITI[k] : "altro"; };
+  const SITI = { "mylibrary-2ea05.web.app": "firebase", "mylibrary-2ea05.firebaseapp.com": "firebase", "margaz90.github.io": "vecchio" };
+  // L'anteprima (docs/anteprima-passi.md) si comporta come il sito vero; se il canale scade, Firebase gli dà un indirizzo nuovo (v109).
+  const sitoDi = h => { const k = String(h || "").toLowerCase(); return Object.hasOwn(SITI, k) ? SITI[k] : /^mylibrary-2ea05--anteprima-[a-z0-9]+\.web\.app$/.test(k) ? "firebase" : "altro"; };
   // v100: un errore (codice di Firebase, del browser o nostro) diventa una frase con la soluzione; il codice resta solo se sconosciuto.
   const SPIEGA = [
     [/^rete$|network-request-failed|unavailable|deadline-exceeded|failed to fetch|offline/i, "manca la connessione: riprova quando sei online"],
