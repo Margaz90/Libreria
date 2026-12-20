@@ -627,7 +627,7 @@
 
   // ---- Novità per te (v84): giro settimanale in sottofondo e memoria sul dispositivo (mai nel cloud né nei backup) ----
   const NOV_KEY = "libreria-novita", NOV_GIORNI = 7;
-  const NOV_MOTORE = 86; // versione delle regole delle novità: se l'ultimo giro è di una versione più vecchia, aprendo la sezione si rifà (una volta)
+  const NOV_MOTORE = 109; // versione delle regole delle novità: se l'ultimo giro è di una versione più vecchia, aprendo la sezione si rifà (una volta)
   // Lingua dell'edizione da Open Library (codici a tre lettere): quella del telefono se c'è tra le sue lingue, altrimenti la prima.
   const OL_LINGUE = { ita: "it", eng: "en", fre: "fr", spa: "es", ger: "de", por: "pt", dut: "nl" };
   const olLingua = l => { const c = (l || []).map(x => OL_LINGUE[x]).filter(Boolean); return c.includes(LINGUA) ? LINGUA : c[0] || ""; };
@@ -637,6 +637,7 @@
     const obj = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
     return { ultimoGiro: Number(n && n.ultimoGiro) || 0, proposte: Array.isArray(n && n.proposte) ? n.proposte : [], uscite: Array.isArray(n && n.uscite) ? n.uscite : [],
       originali: Array.isArray(n && n.originali) ? n.originali : [], // v85 (assente nelle memorie della v84)
+      riserva: Array.isArray(n && n.riserva) ? n.riserva : [], googleGiu: !!(n && n.googleGiu), // v109
       viste: obj(n && n.viste), mostrate: obj(n && n.mostrate), aperta: Number(n && n.aperta) || 0, motore: Number(n && n.motore) || 0 };
   }
   // Memoria piena (le foto dei dorsi occupano spazio): si riprova più leggeri, e almeno si ricorda il giro e cosa è stato mostrato,
@@ -644,8 +645,8 @@
   let novitaMem = null;
   function scriviNovita(n) {
     novitaMem = n;
-    const leggera = { ...n, proposte: n.proposte.slice(0, 6).map(({ synopsis, ...x }) => x), uscite: n.uscite.map(({ synopsis, ...x }) => x), originali: (n.originali || []).map(({ synopsis, ...x }) => x) };
-    const minima = { ultimoGiro: n.ultimoGiro, motore: n.motore || 0, aperta: n.aperta || 0, viste: n.viste, mostrate: n.mostrate, proposte: [], uscite: [], originali: [] };
+    const leggera = { ...n, riserva: [], proposte: n.proposte.slice(0, 12).map(({ synopsis, ...x }) => x), uscite: n.uscite.map(({ synopsis, ...x }) => x), originali: (n.originali || []).map(({ synopsis, ...x }) => x) };
+    const minima = { ultimoGiro: n.ultimoGiro, motore: n.motore || 0, aperta: n.aperta || 0, viste: n.viste, mostrate: n.mostrate, proposte: [], uscite: [], originali: [], riserva: [] };
     for (const v of [n, leggera, minima]) { try { localStorage.setItem(NOV_KEY, JSON.stringify(v)); return; } catch {} }
   }
   const novita = { busy: false };
@@ -659,17 +660,17 @@
     const gusti = gustiDi(state.books), gen = dataGen, line = $("#enrich"), pausa = () => sleep(window.libreriaNovitaMs ?? 600);
     novita.busy = true;
     if (line) { line.hidden = false; line.textContent = "Cerco novità per te…"; }
-    const ris = []; let risposte = 0;
-    const prova = async (run, extra = {}) => { try { (await run()).forEach(x => ris.push({ ...x, ...extra })); risposte++; } catch {} await pausa(); };
+    const ris = []; let risposte = 0, google = 0, googleOk = 0;
+    const prova = async (run, extra = {}, g = false) => { google += g; try { (await run()).forEach(x => ris.push({ ...x, ...extra })); risposte++; googleOk += g; } catch {} await pausa(); };
     try {
       for (const a of gusti.autori) {
         if (gen !== dataGen) return;
         await prova(() => appleSearch(a.nome, 25));
-        await prova(() => googleSearch(`inauthor:"${a.nome}"`, { max: 20, newest: true, italian: LINGUA === "it" }));
+        await prova(() => googleSearch(`inauthor:"${a.nome}"`, { max: 20, newest: true, italian: LINGUA === "it" }), {}, true);
       }
       for (const g of gusti.generi) {
         if (gen !== dataGen) return;
-        await prova(() => googleSearch(`subject:"${g.nome}"`, { max: 20, newest: true, italian: LINGUA === "it" }), { genere: g.nome });
+        await prova(() => googleSearch(`subject:"${g.nome}"`, { max: 20, newest: true, italian: LINGUA === "it" }), { genere: g.nome }, true);
         await prova(() => openLibrarySearch("subject:" + g.nome.toLowerCase(), "", 20).then(l => l.map(x => ({ ...x, lang: x.lang || olLingua(x.lingue) }))), { genere: g.nome });
       }
       if (!risposte) novita.senzaRisposta = true;
@@ -677,7 +678,7 @@
       const oggi = today(), out = novitaDa(ris, state.books, oggi, LINGUA, gusti), da = addDays(oggi, -90);
       // Le uscite restano 90 giorni, ma solo se trovate con le stesse regole: quelle di regole vecchie non sono state ricontrollate (v86).
       const tieni = (nuovi, vecchi) => { const ids = new Set(nuovi.map(x => x.id)); return nuovi.concat((n.motore === NOV_MOTORE ? vecchi : []).filter(x => x && !ids.has(x.id) && x.uscita >= da)); };
-      scriviNovita({ ...n, motore: NOV_MOTORE, ultimoGiro: Date.now(), proposte: out.proposte, uscite: tieni(out.uscite, n.uscite), originali: tieni(out.originali, n.originali).slice(0, 6), viste: pulisciViste(n.viste, oggi) });
+      scriviNovita({ ...n, motore: NOV_MOTORE, ultimoGiro: Date.now(), proposte: out.proposte, riserva: out.riserva, googleGiu: google > 0 && !googleOk, uscite: tieni(out.uscite, n.uscite), originali: tieni(out.originali, n.originali).slice(0, 6), viste: pulisciViste(n.viste, oggi) });
     } finally {
       novita.busy = false;
       if (line && /Cerco novità/.test(line.textContent)) line.hidden = true;
@@ -691,7 +692,9 @@
     const oggi = today(), fut = x => String(x.uscita || "") > oggi; // prima le future (dalla più vicina), poi le recenti (dalla più recente)
     const uscite = n.uscite.filter(x => x && x.title && !giaInLibreria(x))
       .sort((a, b) => fut(a) !== fut(b) ? (fut(a) ? -1 : 1) : fut(a) ? String(a.uscita).localeCompare(String(b.uscita)) : String(b.uscita).localeCompare(String(a.uscita)));
-    return { uscite, proposte: n.proposte.filter(x => x && x.title && !giaInLibreria(x)), originali: n.originali.filter(x => x && x.title && !giaInLibreria(x) && !uscite.some(u => stessoLibro(u, x))).sort((a, b) => String(a.uscita).localeCompare(String(b.uscita))) };
+    const proposte = n.proposte.filter(x => x && x.title && !giaInLibreria(x));
+    for (const x of n.riserva) if (proposte.length < 12 && x && x.title && !giaInLibreria(x) && !proposte.some(y => y.id === x.id)) proposte.push(x); // v109: posti liberi dalla riserva
+    return { uscite, proposte, originali: n.originali.filter(x => x && x.title && !giaInLibreria(x) && !uscite.some(u => stessoLibro(u, x))).sort((a, b) => String(a.uscita).localeCompare(String(b.uscita))) };
   };
   function aggiornaPallinoNovita() {
     const dot = $("#nov-dot"); if (!dot) return;
@@ -710,7 +713,15 @@
   function renderNovita() {
     const n = leggiNovita(), v = novitaVisibili(n), oggi = today();
     const votati = state.books.filter(b => b.status === "letto" && Number(b.rating) > 0).length;
-    const msg = t => `<section class="nov"><h2 class="nov-h">Novità per te</h2><p class="hint">${t}</p></section>`;
+    // «Dalla tua libreria» (v109): i seguiti delle serie; la pila dei Da leggere solo se la sezione sarebbe vuota.
+    const dl = dallaLibreria(state.books);
+    const daLibreria = vuota => {
+      const seg = dl.seguiti.map(x => `<article class="nov-card">${coverHTML({ id: x.id, title: x.title, author: x.author }, 200)}<b>${esc(x.title)}</b><span>${esc(x.author)}</span><i class="nov-why">${esc(x.perche)}</i>${wishBtn(x)}</article>`);
+      const pila = vuota ? dl.pila.map(({ book: b, perche }) => `<article class="nov-card"><button class="nov-open" type="button" data-libro="${esc(b.id)}" aria-label="Apri «${esc(b.title)}»">${coverHTML(b, 200)}</button><b><button class="nov-tit" type="button" data-libro="${esc(b.id)}">${esc(b.title)}</button></b><span>${esc(b.author || "")}</span><i class="nov-why">${esc(perche)}</i></article>`) : [];
+      const tutte = seg.concat(pila);
+      return tutte.length ? `<section class="nov-lib"><h3>Dalla tua libreria</h3><div class="nov-grid">${tutte.join("")}</div></section>` : "";
+    };
+    const msg = t => `<section class="nov"><h2 class="nov-h">Novità per te</h2><p class="hint">${t}</p>${daLibreria(true)}</section>`;
     if (votati < 3) return msg("Dai qualche voto ai libri che hai letto: le proposte partono da lì.");
     if (!n.ultimoGiro) return msg(novita.busy ? "Sto cercando le novità per te…" : "Le novità arrivano quando sei online: le cerco una volta a settimana.");
     const giorni = Math.max(0, Math.ceil((n.ultimoGiro + NOV_GIORNI * 864e5 - Date.now()) / 864e5));
@@ -722,16 +733,18 @@
     const mini = x => apre(x, mini0(x));
     const tit = x => apre(x, esc(x.title), "nov-tit");
     const uscite = v.uscite.length ? `<h3>Uscite dei tuoi autori</h3><ul class="nov-out">${v.uscite.map(x => `<li>${mini(x)}<div class="nov-t"><b>${tit(x)}</b><span>${esc(x.author)}</span><span class="nov-when">${quando(x)}</span>${x.voto ? `<span class="nov-voto">${votoTxt(x.voto)}</span>` : ""}</div>${wishBtn(x)}</li>`).join("")}</ul>` : "";
-    const card = x => `<article class="nov-card">${apre(x, cover(x))}<b>${tit(x)}</b><span>${esc(x.author)}</span>${x.voto ? `<span class="nov-voto">${votoTxt(x.voto)}</span>` : ""}${x.perche ? `<i class="nov-why">${esc(x.perche)}</i>` : ""}${wishBtn(x)}</article>`;
+    const card = x => `<article class="nov-card"${x.gruppo ? ` data-gruppo="${esc(x.gruppo)}"` : ""}>${apre(x, cover(x))}<b>${tit(x)}</b><span>${esc(x.author)}</span>${x.voto ? `<span class="nov-voto">${votoTxt(x.voto)}</span>` : ""}${x.perche ? `<i class="nov-why">${esc(x.perche)}</i>` : ""}${wishBtn(x)}</article>`;
     const GRUPPI = [["autori", "Dai tuoi autori"], ["generi", "Dai tuoi generi"], ["scoperta", "Da scoprire"]];
     const grp = GRUPPI.map(([g, t]) => [t, v.proposte.filter(x => x.gruppo === g)]).filter(([, l]) => l.length);
     const senza = v.proposte.filter(x => !GRUPPI.some(([g]) => g === x.gruppo)); // memorie della v84, senza gruppo
     const proposte = v.proposte.length ? `<h3>Proposte per te</h3>${grp.map(([t, l]) => `<h4>${t}</h4><div class="nov-grid">${l.map(card).join("")}</div>`).join("")}${senza.length ? `<div class="nov-grid">${senza.map(card).join("")}</div>` : ""}` : "";
     const originali = v.originali.length ? `<section class="nov-orig"><h3>In lingua originale</h3><p class="hint">Non ancora uscite in italiano.</p><ul class="nov-out">${v.originali.map(x => `<li>${mini(x)}<div class="nov-t"><b>${tit(x)}</b><span>${esc(x.author)}</span><span class="nov-when">${quando(x)}</span></div>${wishBtn(x)}</li>`).join("")}</ul></section>` : "";
-    const nulla = !uscite && !proposte && !originali ? `<p class="hint">Per questa settimana niente di nuovo: riprovo tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}.</p>` : "";
+    const libreria = daLibreria(!uscite && !proposte && !originali);
+    const nulla = !uscite && !proposte && !originali && !libreria ? `<p class="hint">Per questa settimana niente di nuovo: riprovo tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}.</p>` : "";
+    const fonte = n.googleGiu ? `<p class="hint nov-fonte">Questa settimana Google Books non ha risposto: le proposte sono meno del solito.</p>` : "";
     const dAgg = new Date(n.ultimoGiro), dataAgg = `${dAgg.getDate()} ${MONTHS[dAgg.getMonth()]}`;
     const agg = novita.busy || (n.motore < NOV_MOTORE && navigator.onLine) ? `<p class="hint nov-agg" role="status">Aggiorno le novità…</p>` : "";
-    return `<section class="nov"><h2 class="nov-h">Novità per te</h2>${agg}${uscite}${proposte}${originali}${nulla}<p class="hint nov-foot">Aggiornate il ${dataAgg} · ${giorni ? `le prossime tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}` : "le prossime alla prossima apertura"}</p></section>`;
+    return `<section class="nov"><h2 class="nov-h">Novità per te</h2>${agg}${fonte}${uscite}${proposte}${libreria}${originali}${nulla}<p class="hint nov-foot">Aggiornate il ${dataAgg} · ${giorni ? `le prossime tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}` : "le prossime alla prossima apertura"}</p></section>`;
   }
   // Pop-up all'apertura (v84): uscite non viste di autori che hai letto, una volta per libro; mai sopra un'altra scheda.
   function mostraPopupNovita() {
@@ -750,9 +763,10 @@
     $('[data-pop="vedi"]', sheet).onclick = () => { closeSheet(); setView("novita"); };
     $('[data-pop="chiudi"]', sheet).onclick = () => closeSheet();
   }
+  const tutteNovita = n => n.uscite.concat(n.proposte, n.originali, n.riserva, dallaLibreria(state.books).seguiti);
   // Scheda di dettaglio di una novità (v87): solo lettura, dai dati già salvati dal giro (anche offline).
   function apriDettaglioNovita(id) {
-    const n = leggiNovita(), x = n.uscite.concat(n.proposte, n.originali).find(y => y && y.id === id); if (!x) return;
+    const n = leggiNovita(), x = tutteNovita(n).find(y => y && y.id === id); if (!x) return;
     const oggi = today();
     const quando = x.uscita ? (x.uscita > oggi ? "Esce il " : "Uscito il ") + dataBreve(x.uscita, oggi) : x.year ? "Pubblicato nel " + x.year : "";
     const dati = [quando, x.pages ? x.pages + " pagine" : "", x.genere || ""].filter(Boolean).map(esc).join(" · ");
@@ -768,8 +782,8 @@
   }
   // «Lista dei desideri» da una novità: il libro entra completo e sparisce dalla sezione; «Annulla» lo toglie.
   function aggiungiDesiderio(id) {
-    const n = leggiNovita(), x = n.uscite.concat(n.proposte, n.originali).find(y => y && y.id === id); if (!x) return;
-    const nb = salvaLibro({ title: x.title, author: x.author, isbn: x.isbn || undefined, cover: x.cover || undefined, year: x.year || undefined, pages: x.pages || undefined, synopsis: x.synopsis || undefined, status: "desiderato", rating: 0 });
+    const n = leggiNovita(), x = tutteNovita(n).find(y => y && y.id === id); if (!x) return;
+    const nb = salvaLibro({ title: x.title, author: x.author, series: x.series || undefined, seriesNo: x.seriesNo || undefined, isbn: x.isbn || undefined, cover: x.cover || undefined, year: x.year || undefined, pages: x.pages || undefined, synopsis: x.synopsis || undefined, status: "desiderato", rating: 0 });
     seriesLater(nb.id);
     toast("Nella lista dei desideri", { label: "Annulla", run: () => removeBook(nb.id) });
   }
@@ -2014,6 +2028,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function wireMain(root) {
     root.querySelectorAll("[data-wish]").forEach(btn => btn.onclick = () => aggiungiDesiderio(btn.dataset.wish)); // novità (v84)
     root.querySelectorAll("[data-nov]").forEach(btn => btn.onclick = () => apriDettaglioNovita(btn.dataset.nov)); // dettaglio (v87)
+    root.querySelectorAll("[data-libro]").forEach(btn => btn.onclick = () => { const b = state.books.find(x => x.id === btn.dataset.libro); if (b) openBook(b); }); // «Dalla tua libreria» (v109)
     root.querySelectorAll("[data-story]").forEach(btn => btn.onclick = () => openStory(Number(btn.dataset.story)));
     const ym = root.querySelector("#ys-more");
     if (ym) ym.onclick = () => { statsOld = !statsOld; const box = $("#ys-old"); box.hidden = !statsOld; ym.setAttribute("aria-expanded", statsOld); ym.textContent = statsOld ? "Nascondi gli anni precedenti" : `Mostra gli anni precedenti (${box.querySelectorAll("section.ys").length})`; };

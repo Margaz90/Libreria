@@ -23,7 +23,7 @@ export async function apri(browser, { libri = LIB, memoria = null, cfg = {}, lin
     r.fulfill({ status: 200, contentType: 'application/javascript', body: `${cb}(${JSON.stringify({ results: res })})` });
   });
   await p.route(/www\.googleapis\.com\/books/, async r => {
-    p.n.google++; if (p.cfg.fail) return json(r, {}, 503);
+    p.n.google++; if (p.cfg.fail || p.cfg.googleFail) return json(r, {}, 503);
     if (p.cfg.slowGoogle) await new Promise(x => setTimeout(x, 2500));
     const q = decodeURIComponent(new URL(r.request().url()).searchParams.get('q') || '');
     const items = /subject:"?Thriller/i.test(q) ? [{ volumeInfo: { title: 'La spia nuova', authors: ['Anna Nuova'], language: 'it', publishedDate: '2025-09-10', averageRating: 4.2, ratingsCount: 1350, categories: ['Thriller'] } }]
@@ -130,7 +130,7 @@ async function verifica(browser) {
 
 // Memoria pronta per la sezione: un'uscita futura, una recente, due proposte
 // giaMostrate: il pop-up le ha già mostrate (così non copre la sezione nei test che non lo riguardano)
-export const MEM = ({ giaMostrate = false } = {}) => ({ motore: 86, ultimoGiro: Date.now() - 1 * DAY, aperta: 0, viste: {}, mostrate: giaMostrate ? { u1: iso(35), u2: iso(-10) } : {},
+export const MEM = ({ giaMostrate = false } = {}) => ({ motore: 109, ultimoGiro: Date.now() - 1 * DAY, aperta: 0, viste: {}, mostrate: giaMostrate ? { u1: iso(35), u2: iso(-10) } : {},
   uscite: [
     { id: 'u2', title: 'Uscito da poco', author: 'Mick Herron', uscita: iso(-10), cover: '', perche: 'Nuovo di Herron: uscito il …', autoreLetto: true, voto: null },
     { id: 'u1', title: 'Il nuovo di Herron', author: 'Mick Herron', isbn: '9788804111111', uscita: iso(35), cover: '', perche: 'Nuovo di Herron: esce il …', autoreLetto: true, voto: { media: 4.6, voti: 48, fonte: 'Apple Books' } },
@@ -216,7 +216,7 @@ async function primaApertura(browser) {
   ok('aggiornamento: aprendo Novità parte il giro, con «Aggiorno le novità…»', /Aggiorno le novità/.test(await p.locator('.nov').innerText()) || p.n.apple > 0, await p.locator('.nov').innerText());
   await finito(p); await p.waitForTimeout(500);
   const mm = await memoria(p);
-  ok('aggiornamento: giro fatto con le regole nuove', mm.motore === 86 && mm.ultimoGiro > Date.now() - 60e3 && p.n.apple > 0, JSON.stringify({ motore: mm.motore, n: p.n }));
+  ok('aggiornamento: giro fatto con le regole nuove', mm.motore === 109 && mm.ultimoGiro > Date.now() - 60e3 && p.n.apple > 0, JSON.stringify({ motore: mm.motore, n: p.n }));
   const n0 = p.n.apple; await riapri(p); await vai(p); await p.waitForTimeout(1500);
   ok('aggiornamento: la seconda apertura non rifà il giro', p.n.apple === n0, `${n0} → ${p.n.apple}`);
   await p.close2();
@@ -359,6 +359,59 @@ async function esceDuranteGiro(browser) {
   await p.close2();
 }
 
+// v109: la sezione non resta vuota (riserva, «Dalla tua libreria», riga su Google Books)
+async function sempre(browser) {
+  const m = MEM({ giaMostrate: true });
+  m.proposte = Array.from({ length: 12 }, (_, i) => ({ id: 'q' + i, title: 'Proposta ' + i, author: 'Autrice ' + i, gruppo: 'generi', perche: 'Hai letto 2 thriller', voto: null }));
+  m.riserva = [{ id: 'r1', title: 'Riserva uno', author: 'Bea Riserva', gruppo: 'scoperta', perche: 'Hai letto un libro di genere storico', voto: null, synopsis: 'Trama di riserva.' },
+    { id: 'r2', title: 'Riserva due', author: 'Ciro Riserva', gruppo: 'generi', perche: 'w', voto: null }];
+  const SAGA = { id: 's1', title: 'La saga, primo', author: 'Mick Herron', status: 'letto', rating: 4, genre: 'Thriller', finished: '2025-03-01', added: 1, series: 'Saga', seriesNo: '1', seriesNext: 'Il seguito vero' };
+  let p = await apri(browser, { memoria: m, libri: LIB.concat([SAGA]) });
+  await riapri(p); await vai(p);
+  const titoli = async () => p.locator('.nov-card').allInnerTexts();
+  ok('riserva: 12 proposte, la riserva non si vede', (await p.locator('.nov-card[data-gruppo]').count()) === 12 && !(await titoli()).some(t => /Riserva/.test(t)), String(await p.locator('.nov-card[data-gruppo]').count()));
+  await p.locator('[data-wish="q0"]').click(); await p.waitForTimeout(800);
+  const dopo = await p.locator('.nov-card[data-gruppo]').evaluateAll(cs => cs.map(c => c.dataset.gruppo + ':' + c.querySelector('b').textContent));
+  ok('riserva: la proposta presa viene sostituita subito, nel suo gruppo', dopo.length === 12 && dopo.includes('scoperta:Riserva uno') && !dopo.some(t => /Proposta 0$/.test(t)), JSON.stringify(dopo));
+  await p.locator('.nov-card [data-nov="r1"]').first().click(); await p.waitForSelector('.nov-det');
+  ok('riserva: il dettaglio della sostituta si apre', /Trama di riserva/.test(await p.locator('.nov-det').innerText()));
+  await p.locator('.nov-det [data-det="wish"]').click(); await p.waitForTimeout(800);
+  ok('riserva: «Lista dei desideri» dal dettaglio salva la sostituta e arriva la successiva', (await localBooks(p)).some(b => b.title === 'Riserva uno' && b.status === 'desiderato') && (await titoli()).some(t => /Riserva due/.test(t)));
+  // «Dalla tua libreria»: il seguito della serie
+  const lib = await p.locator('.nov-lib').innerText().catch(() => '');
+  ok('dalla tua libreria: titolo, seguito e motivazione', /Dalla tua libreria/.test(lib) && /Il seguito vero/.test(lib) && /Il seguito di «La saga, primo»/.test(lib), lib);
+  ok('dalla tua libreria: dopo le proposte', await p.evaluate(() => { const l = document.querySelector('.nov-lib'), g = [...document.querySelectorAll('.nov-grid')].filter(x => !x.closest('.nov-lib')).pop(); return !!(l && g && (g.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING)); }));
+  await p.locator('.nov-lib [data-wish="s:s1"]').click(); await p.waitForTimeout(800);
+  const sv = (await localBooks(p)).find(b => b.title === 'Il seguito vero');
+  ok('dalla tua libreria: «Lista dei desideri» salva il seguito con la serie', sv && sv.status === 'desiderato' && sv.author === 'Mick Herron' && sv.series === 'Saga' && sv.seriesNo === '2', JSON.stringify(sv));
+  ok('dalla tua libreria: il seguito preso sparisce', !/Il seguito vero/.test(await p.locator('.nov').innerText()));
+  ok('sempre piene: nessun errore in console', !p.errs.length, p.errs.join(' / '));
+  await p.close2();
+  // Sezione altrimenti vuota: la pila dei Da leggere
+  p = await apri(browser, { memoria: { motore: 109, ultimoGiro: Date.now() - DAY, proposte: [], uscite: [], viste: {}, mostrate: {} } });
+  await riapri(p); await vai(p);
+  const t = await p.locator('.nov').innerText();
+  ok('sezione vuota: la pila dei Da leggere, niente «niente di nuovo»', /Dalla tua libreria/.test(t) && /In pila/.test(t) && !/niente di nuovo/.test(t), t);
+  await p.locator('.nov-lib [data-libro="d1"]').first().click(); await p.waitForSelector('.sheet');
+  ok('sezione vuota: il tocco apre la scheda del libro', /In pila/.test(await p.locator('.sheet').innerText()));
+  await p.close2();
+  p = await apri(browser, { memoria: { motore: 109, ultimoGiro: Date.now() - DAY, proposte: [], uscite: [], viste: {}, mostrate: {} }, libri: LIB.filter(b => b.status === 'letto') });
+  await riapri(p); await vai(p);
+  ok('sezione vuota e niente in pila: «niente di nuovo»', /niente di nuovo/.test(await p.locator('.nov').innerText()) && await p.locator('.nov-lib').count() === 0);
+  await p.close2();
+  // Google Books giù: una riga lo dice
+  p = await apri(browser, { memoria: { ultimoGiro: Date.now() - 8 * DAY, proposte: [], uscite: [], viste: {}, mostrate: {} }, cfg: { googleFail: true } });
+  await riapri(p); await finito(p);
+  ok('Google giù: il giro lo ricorda', (await memoria(p))?.googleGiu === true, JSON.stringify(await memoria(p)));
+  await vai(p);
+  ok('Google giù: la riga sotto il titolo', /Questa settimana Google Books non ha risposto: le proposte sono meno del solito\./.test(await p.locator('.nov-fonte').innerText().catch(() => '')));
+  await p.close2();
+  p = await apri(browser, { memoria: { ultimoGiro: Date.now() - 8 * DAY, proposte: [], uscite: [], viste: {}, mostrate: {} } });
+  await riapri(p); await finito(p); await vai(p);
+  ok('Google risponde: niente riga, riserva salvata', (await memoria(p))?.googleGiu === false && Array.isArray((await memoria(p))?.riserva) && await p.locator('.nov-fonte').count() === 0);
+  await p.close2();
+}
+
 export default async function run({ browser }) {
   await esceDuranteGiro(browser);
   await libriDalCloud(browser);
@@ -374,4 +427,5 @@ export default async function run({ browser }) {
   await dettaglio(browser);
   await vuoti(browser);
   await computer(browser);
+  await sempre(browser);
 }
