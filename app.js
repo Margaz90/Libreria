@@ -492,7 +492,14 @@
     for (const g of GR) { let n = 0; for (const c of cand) if (n < 4 && c.g === g && !scelti.includes(c) && prende(c)) n++; }
     for (const g of GR) for (const c of cand) if (scelti.length < 12 && c.g === g && !scelti.includes(c)) prende(c, true); // posti liberi
     const proposte = GR.flatMap(g => scelti.filter(c => c.g === g)).map(c => voce(c.h, { gruppo: c.g }));
-    return { uscite, originali, proposte };
+    // Riserva (v109): prende il posto delle proposte finite nella lista dei desideri; max 3 per autore contando le proposte.
+    const riserva = [];
+    for (const c of cand) {
+      const ka = chiaveM(c.h.author);
+      if (riserva.length >= 24 || scelti.includes(c) || (perA.get(ka) || 0) >= 3) continue;
+      perA.set(ka, (perA.get(ka) || 0) + 1); riserva.push(voce(c.h, { gruppo: c.g }));
+    }
+    return { uscite, originali, proposte, riserva };
   }
   // Uscite già mostrate: si dimenticano quelle uscite più di 90 giorni fa.
   function pulisciViste(viste, oggi) {
@@ -1760,6 +1767,20 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     if (pile.length) { const b = pile[0], d = new Date(add(b)); take(b, "vecchio", add(b) ? `In pila da ${MONTHS[d.getMonth()]} ${d.getFullYear()}` : "Da più tempo in pila"); }
     while (out.length < 3 && pile.length) take(pile[Math.floor(rnd() * pile.length) % pile.length], "caso", "A caso");
     return out;
+  }
+  // «Dalla tua libreria» nelle Novità (v109): i seguiti confermati dei Letti che non hai ancora (max 4, dal letto più di recente)
+  // e la pila scelta come in «Cosa leggo adesso?» (la sezione la mostra solo se altrimenti sarebbe vuota). Funzione pura.
+  function dallaLibreria(books) {
+    const seguiti = [];
+    const letti = books.filter(b => b.status === "letto" && b.seriesNext).sort((a, b) => String(b.finished || "").localeCompare(String(a.finished || "")));
+    for (const b of letti) {
+      if (seguiti.length >= 4) break;
+      if (books.some(x => sameTitle(x.title, b.seriesNext)) || seguiti.some(x => sameTitle(x.title, b.seriesNext))) continue;
+      const n = Number(b.seriesNo);
+      seguiti.push({ id: "s:" + (b.id || norm(b.title)), title: b.seriesNext, author: b.author || "", perche: `Il seguito di «${b.title}»`,
+        ...(b.series ? { series: b.series } : {}), ...(b.series && Number.isInteger(n) && String(b.seriesNo).trim() !== "" ? { seriesNo: String(n + 1) } : {}) });
+    }
+    return { seguiti, pila: nextBooks(books, [], () => 0).map(x => ({ book: x.book, perche: x.reason })) };
   }
   window.libreriaNext = Object.freeze({ next: nextBooks });
   // Stesso libro: senza articolo né sottotitolo; per inizio solo da 8 caratteri.

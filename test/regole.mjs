@@ -6,7 +6,7 @@ import { ok, ROOT, libri108 } from './lib.mjs';
 import { creaXlsx, creaZip } from './xlsx.mjs';
 
 const EXPORTS = ['spiega', 'fontiGiu', 'STATUS_ONE', 'FIELDS', 'volNo', 'seriesKey', 'today', 'clean', 'lettura', 'tidy', 'norm', 'isbn13From10', 'isbn10From13', 'wdIsbn', 'parseIsbn',
-  'computeStats', 'statDim', 'ysRows', 'MONTHS', 'num', 'nextInSeries', 'nextBooks', 'titleCore', 'sameTitle', 'isoOk', 'longDate', 'dayDiff', 'addDays', 'periodText', 'readingPace', 'paceText', 'linguaTesto', 'linguaDi', 'tramaMigliore', 'linguaEdizione', 'primaNellaLingua', 'gustiDi', 'idNovita', 'votoMostrato', 'novitaDa', 'perche', 'pulisciViste', 'stessoLibro', 'riedizione', 'linguaNov', 'sitoDi', 'decodificaTesto', 'parseCSV', 'libriDaTabella', 'ESEMPI_MODELLO', 'leggiZip', 'righeXlsx'];
+  'computeStats', 'statDim', 'ysRows', 'MONTHS', 'num', 'nextInSeries', 'nextBooks', 'titleCore', 'sameTitle', 'isoOk', 'longDate', 'dayDiff', 'addDays', 'periodText', 'readingPace', 'paceText', 'linguaTesto', 'linguaDi', 'tramaMigliore', 'linguaEdizione', 'primaNellaLingua', 'gustiDi', 'idNovita', 'votoMostrato', 'novitaDa', 'dallaLibreria', 'perche', 'pulisciViste', 'stessoLibro', 'riedizione', 'linguaNov', 'sitoDi', 'decodificaTesto', 'parseCSV', 'libriDaTabella', 'ESEMPI_MODELLO', 'leggiZip', 'righeXlsx'];
 
 export function caricaRegole() {
   const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
@@ -305,6 +305,29 @@ export default async function run() {
     { title: 'Clown Town', author: 'Mick Herron', uscita: '2026-12-05', lang: 'en' },
   ], lib, OGGI, 'it', G);
   ok('originali: solo nella lingua originale dell\'autore (inglese per Herron), non le traduzioni', JSON.stringify(OR.originali.map(x => x.title)) === JSON.stringify(['Clown Town']), JSON.stringify(OR.originali.map(x => x.title)));
+  // ---- v109: riserva e «Dalla tua libreria» ----
+  const RS = R.novitaDa(Array.from({ length: 40 }, (_, i) => ({ title: 'Riserva ' + i, author: 'Scrittore ' + (i % 10), genere: ['Thriller', 'Storico'][i % 2], voti: VT(3 + (i % 20) / 10) })), lib, OGGI, 'it', GG);
+  const idsP = new Set(RS.proposte.map(x => x.id)), perAut = {};
+  RS.proposte.concat(RS.riserva).forEach(x => { perAut[x.author] = (perAut[x.author] || 0) + 1; });
+  const mv = x => x.voto ? x.voto.media : -1;
+  ok('riserva: fino a 24, mai tra le proposte, ognuna col suo gruppo', Array.isArray(RS.riserva) && RS.riserva.length > 0 && RS.riserva.length <= 24 && !RS.riserva.some(x => idsP.has(x.id)) && RS.riserva.every(x => ['autori', 'generi', 'scoperta'].includes(x.gruppo)), `${RS.riserva.length} ${j(RS.riserva.map(x => x.gruppo))}`);
+  ok('riserva: al massimo 3 per autore contando le proposte', Object.values(perAut).every(n => n <= 3), j(perAut));
+  ok('riserva: in ordine di voto', RS.riserva.every((x, i) => !i || mv(RS.riserva[i - 1]) >= mv(x)), j(RS.riserva.map(mv)));
+  ok('riserva: vuota se i candidati sono tutti nelle proposte', j(R.novitaDa([{ title: 'Herron solo', author: 'Mick Herron' }], lib, OGGI, 'it', G).riserva) === '[]');
+  const SL5 = (t, s, no, next, fine, x = {}) => L5(t, 'Mick Herron', 4, 'Thriller', { series: s, seriesNo: no, seriesNext: next, finished: fine, ...x });
+  const DL = R.dallaLibreria([
+    SL5('Slow Horses', 'Slough House', '1', 'Dead Lions', '2024-01-01'), SL5('Dead Lions', 'Slough House', '2', 'Real Tigers', '2024-03-01'),
+    SL5('Il primo', 'Altra serie', '1', 'Il secondo', '2025-05-01'), SL5('Il primo bis', 'Altra serie', '1', 'Il secondo', '2025-04-01'),
+    SL5('Uno A', 'Serie A', '1', 'Due A', '2023-01-01'), SL5('Uno B', 'Serie B', '1', 'Due B', '2023-02-01'), SL5('Uno C', 'Serie C', '1.5', 'Due C', '2023-03-01'),
+    SL5('Desiderato già', 'Serie D', '1', 'Il seguito desiderato', '2025-06-01'),
+    { title: 'Il seguito desiderato', author: 'Mick Herron', status: 'desiderato' },
+    { id: 'p1', title: 'In pila', author: 'Altro', status: 'da-leggere', added: 5 }, { id: 'p2', title: 'In pila due', author: 'Altro', status: 'da-leggere', added: 9 },
+  ]);
+  const stDL = DL.seguiti.map(x => x.title);
+  ok('dallaLibreria: seguiti non ancora in libreria, dal letto più di recente, al massimo 4', j(stDL) === j(['Il secondo', 'Real Tigers', 'Due C', 'Due B']), j(DL.seguiti));
+  ok('dallaLibreria: motivazione, autore, serie e numero dopo', DL.seguiti[0].perche === 'Il seguito di «Il primo»' && DL.seguiti[0].author === 'Mick Herron' && DL.seguiti[1].series === 'Slough House' && DL.seguiti[1].seriesNo === '3' && DL.seguiti[2].seriesNo === undefined && /^s:/.test(DL.seguiti[0].id), j(DL.seguiti));
+  ok('dallaLibreria: la pila come «Cosa leggo adesso?», solo Da leggere, al massimo 3', DL.pila.length === 2 && DL.pila.every(x => x.book.status === 'da-leggere' && x.perche) && DL.pila[0].book.id === 'p1', j(DL.pila));
+  ok('dallaLibreria: libreria vuota', j(R.dallaLibreria([])) === j({ seguiti: [], pila: [] }));
   const PC = R.perche;
   ok('perche: stesso autore con 5 stelle, genere', PC({ title: 'X', author: 'Mick Herron' }, G, OGGI) === 'Dello stesso autore di «Un covo di bastardi», a cui hai dato 5 stelle' && PC({ title: 'Y', author: 'Altra', genere: 'Thriller' }, G, OGGI) === 'Hai letto 2 thriller', [PC({ title: 'X', author: 'Mick Herron' }, G, OGGI), PC({ title: 'Y', author: 'Altra', genere: 'Thriller' }, G, OGGI)].join(' | '));
   ok('perche: autore senza voti alti', PC({ title: 'Z', author: 'Donato Carrisi' }, G, OGGI) === 'Di Carrisi, come il libro che hai', PC({ title: 'Z', author: 'Donato Carrisi' }, G, OGGI));
