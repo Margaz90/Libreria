@@ -7,6 +7,7 @@ const box = (p, s) => p.evaluate(sel => { const e = document.querySelector(sel);
 async function hero(browser, dark) {
   const tag = dark ? 'scuro' : 'chiaro';
   const p = await newPage(browser, { dark });
+  await p.addInitScript(() => { let s = 7; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647; }); // «A caso» sempre uguale: un titolo lungo va a capo e alza il riquadro
   await p.goto(APP + '/'); await p.evaluate(b => localStorage.setItem('libreria-diego-v1', JSON.stringify(b)), libri108());
   await p.reload(); await p.waitForSelector('#hero .next'); await p.waitForTimeout(400);
   const card = await box(p, '#hero .ncard:not([hidden])'), dots = await box(p, '#hero [role=tablist]'), tab = await box(p, '#hero [role=tab]');
