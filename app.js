@@ -716,7 +716,7 @@
     // «Dalla tua libreria» (v109): i seguiti delle serie; la pila dei Da leggere solo se la sezione sarebbe vuota.
     const dl = dallaLibreria(state.books);
     const daLibreria = vuota => {
-      const seg = dl.seguiti.map(x => `<article class="nov-card">${coverHTML({ id: x.id, title: x.title, author: x.author }, 200)}<b>${esc(x.title)}</b><span>${esc(x.author)}</span><i class="nov-why">${esc(x.perche)}</i>${wishBtn(x)}</article>`);
+      const seg = dl.seguiti.filter(x => !v.proposte.concat(v.uscite).some(y => stessoLibro(y, x))).map(x => `<article class="nov-card">${coverHTML({ id: x.id, title: x.title, author: x.author }, 200)}<b>${esc(x.title)}</b><span>${esc(x.author)}</span><i class="nov-why">${esc(x.perche)}</i>${wishBtn(x)}</article>`);
       const pila = vuota ? dl.pila.map(({ book: b, perche }) => `<article class="nov-card"><button class="nov-open" type="button" data-libro="${esc(b.id)}" aria-label="Apri «${esc(b.title)}»">${coverHTML(b, 200)}</button><b><button class="nov-tit" type="button" data-libro="${esc(b.id)}">${esc(b.title)}</button></b><span>${esc(b.author || "")}</span><i class="nov-why">${esc(perche)}</i></article>`) : [];
       const tutte = seg.concat(pila);
       return tutte.length ? `<section class="nov-lib"><h3>Dalla tua libreria</h3><div class="nov-grid">${tutte.join("")}</div></section>` : "";
