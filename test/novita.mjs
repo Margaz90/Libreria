@@ -130,7 +130,7 @@ async function verifica(browser) {
 
 // Memoria pronta per la sezione: un'uscita futura, una recente, due proposte
 // giaMostrate: il pop-up le ha già mostrate (così non copre la sezione nei test che non lo riguardano)
-export const MEM = ({ giaMostrate = false } = {}) => ({ motore: 109, ultimoGiro: Date.now() - 1 * DAY, aperta: 0, viste: {}, mostrate: giaMostrate ? { u1: iso(35), u2: iso(-10) } : {},
+export const MEM = ({ giaMostrate = false } = {}) => ({ motore: 111, ultimoGiro: Date.now() - 1 * DAY, aperta: 0, viste: {}, mostrate: giaMostrate ? { u1: iso(35), u2: iso(-10) } : {},
   uscite: [
     { id: 'u2', title: 'Uscito da poco', author: 'Mick Herron', uscita: iso(-10), cover: '', perche: 'Nuovo di Herron: uscito il …', autoreLetto: true, voto: null },
     { id: 'u1', title: 'Il nuovo di Herron', author: 'Mick Herron', isbn: '9788804111111', uscita: iso(35), cover: '', perche: 'Nuovo di Herron: esce il …', autoreLetto: true, voto: { media: 4.6, voti: 48, fonte: 'Apple Books' } },
@@ -216,7 +216,7 @@ async function primaApertura(browser) {
   ok('aggiornamento: aprendo Novità parte il giro, con «Aggiorno le novità…»', /Aggiorno le novità/.test(await p.locator('.nov').innerText()) || p.n.apple > 0, await p.locator('.nov').innerText());
   await finito(p); await p.waitForTimeout(500);
   const mm = await memoria(p);
-  ok('aggiornamento: giro fatto con le regole nuove', mm.motore === 109 && mm.ultimoGiro > Date.now() - 60e3 && p.n.apple > 0, JSON.stringify({ motore: mm.motore, n: p.n }));
+  ok('aggiornamento: giro fatto con le regole nuove', mm.motore === 111 && mm.ultimoGiro > Date.now() - 60e3 && p.n.apple > 0, JSON.stringify({ motore: mm.motore, n: p.n }));
   const n0 = p.n.apple; await riapri(p); await vai(p); await p.waitForTimeout(1500);
   ok('aggiornamento: la seconda apertura non rifà il giro', p.n.apple === n0, `${n0} → ${p.n.apple}`);
   await p.close2();
@@ -388,14 +388,14 @@ async function sempre(browser) {
   ok('sempre piene: nessun errore in console', !p.errs.length, p.errs.join(' / '));
   await p.close2();
   // Sezione altrimenti vuota: la pila dei Da leggere
-  p = await apri(browser, { memoria: { motore: 109, ultimoGiro: Date.now() - DAY, proposte: [], uscite: [], viste: {}, mostrate: {} } });
+  p = await apri(browser, { memoria: { motore: 111, ultimoGiro: Date.now() - DAY, proposte: [], uscite: [], viste: {}, mostrate: {} } });
   await riapri(p); await vai(p);
   const t = await p.locator('.nov').innerText();
   ok('sezione vuota: la pila dei Da leggere, niente «niente di nuovo»', /Dalla tua libreria/.test(t) && /In pila/.test(t) && !/niente di nuovo/.test(t), t);
   await p.locator('.nov-lib [data-libro="d1"]').first().click(); await p.waitForSelector('.sheet');
   ok('sezione vuota: il tocco apre la scheda del libro', /In pila/.test(await p.locator('.sheet').innerText()));
   await p.close2();
-  p = await apri(browser, { memoria: { motore: 109, ultimoGiro: Date.now() - DAY, proposte: [], uscite: [], viste: {}, mostrate: {} }, libri: LIB.filter(b => b.status === 'letto') });
+  p = await apri(browser, { memoria: { motore: 111, ultimoGiro: Date.now() - DAY, proposte: [], uscite: [], viste: {}, mostrate: {} }, libri: LIB.filter(b => b.status === 'letto') });
   await riapri(p); await vai(p);
   ok('sezione vuota e niente in pila: «niente di nuovo»', /niente di nuovo/.test(await p.locator('.nov').innerText()) && await p.locator('.nov-lib').count() === 0);
   await p.close2();
@@ -409,6 +409,54 @@ async function sempre(browser) {
   p = await apri(browser, { memoria: { ultimoGiro: Date.now() - 8 * DAY, proposte: [], uscite: [], viste: {}, mostrate: {} } });
   await riapri(p); await finito(p); await vai(p);
   ok('Google risponde: niente riga, riserva salvata', (await memoria(p))?.googleGiu === false && Array.isArray((await memoria(p))?.riserva) && await p.locator('.nov-fonte').count() === 0);
+  await p.close2();
+}
+
+// v111: uscite conservate, dettagli completati e ricordati, trama anche con la memoria piena, seguiti con il dettaglio
+async function completi(browser) {
+  // A + E: regole delle proposte cambiate → giro rifatto, ma le uscite già trovate restano
+  const m = MEM({ giaMostrate: true }); m.motore = 109;
+  let p = await apri(browser, { memoria: m });
+  await riapri(p); await vai(p); await finito(p); await p.waitForTimeout(500);
+  let mm = await memoria(p);
+  ok('uscite: con le regole delle proposte nuove il giro riparte e le uscite trovate prima restano', mm.motore === 111 && mm.uscite.some(x => x.title === 'Uscito da poco'), JSON.stringify({ motore: mm.motore, uscite: mm.uscite.map(x => x.title) }));
+  await p.close2();
+  // B + D: dettagli completati per proposte e seguiti, poi ricordati
+  const m2 = MEM({ giaMostrate: true });
+  m2.proposte = [{ id: 'p9', title: 'Il re dei fantasmi', author: 'Mick Herron', gruppo: 'autori', perche: 'x', voto: null }];
+  const SAGA = { id: 's1', title: 'La saga, primo', author: 'Mick Herron', status: 'letto', rating: 4, genre: 'Thriller', finished: '2025-03-01', added: 1, series: 'Saga', seriesNo: '1', seriesNext: 'Il seguito vero' };
+  p = await apri(browser, { memoria: m2, libri: LIB.concat([SAGA]) });
+  let info = 0;
+  await p.route(/mzstatic\.com/, r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
+  await p.route(/itunes\.apple\.com/, r => {
+    const u = new URL(r.request().url()), cb = u.searchParams.get('callback'), term = u.searchParams.get('term') || '';
+    const t = /fantasmi/i.test(term) ? 'Il re dei fantasmi' : /seguito vero/i.test(term) ? 'Il seguito vero' : '';
+    if (!t) return r.fallback();
+    info++;
+    r.fulfill({ status: 200, contentType: 'application/javascript', body: `${cb}(${JSON.stringify({ results: [{ trackName: t, artistName: 'Mick Herron', artworkUrl100: 'https://is1.mzstatic.com/x/100x100bb.jpg', description: 'Trama completata di ' + t + '. Una storia di spie a Londra, tra uffici polverosi e agenti dimenticati che non si arrendono mai.', releaseDate: '2021-05-01T08:00:00Z' }] })})` });
+  });
+  await riapri(p); await vai(p);
+  await p.waitForFunction(() => { const i = JSON.parse(localStorage.getItem('libreria-novita-info') || '{}'); return i.p9 && i['s:s1']; }, null, { timeout: 15000 }).catch(() => {});
+  await p.waitForTimeout(500);
+  const ci = await p.evaluate(() => JSON.parse(localStorage.getItem('libreria-novita-info') || '{}'));
+  ok('dettagli: copertina e trama trovate per proposta e seguito, ricordate a parte', /mzstatic/.test(ci.p9?.cover || '') && /Trama completata di Il re dei fantasmi/.test(ci.p9?.synopsis || '') && /Trama completata di Il seguito vero/.test(ci['s:s1']?.synopsis || ''), JSON.stringify(ci));
+  ok('dettagli: la scheda mostra la copertina trovata', await p.locator('.nov-card:has([data-nov="p9"]) img').count() > 0);
+  await p.locator('.nov-lib [data-nov="s:s1"]').first().click(); await p.waitForSelector('.nov-det');
+  ok('seguito: si apre il dettaglio, con la trama trovata', /Il seguito vero/.test(await p.locator('.nov-det').innerText()) && /Trama completata di Il seguito vero/.test(await p.locator('.nov-det').innerText()));
+  await p.locator('.nov-det [data-det="wish"]').click(); await p.waitForTimeout(800);
+  const sv = (await localBooks(p)).find(b => b.title === 'Il seguito vero');
+  ok('seguito: in lista dei desideri con copertina e trama', sv && /mzstatic/.test(sv.cover || '') && /Trama completata/.test(sv.synopsis || ''), JSON.stringify(sv));
+  const prima = info; await riapri(p); await vai(p); await p.waitForTimeout(1500);
+  ok('dettagli: alla riapertura nessuna nuova ricerca', info === prima, `${prima} → ${info}`);
+  ok('dettagli: nessun errore in console', !p.errs.length, p.errs.join(' / '));
+  await p.close2();
+  // C: memoria piena: si salva la versione leggera, ma con la trama
+  const m3 = MEM({ giaMostrate: true }); m3.riserva = [{ id: 'r1', title: 'Riserva', author: 'Bea Riserva', gruppo: 'scoperta', perche: 'z', voto: null }];
+  p = await apri(browser, { memoria: m3 });
+  await p.addInitScript(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'libreria-novita' && String(v).includes('"riserva":[{')) throw new DOMException('pieno', 'QuotaExceededError'); return set.call(this, k, v); }; });
+  await riapri(p); await vai(p); await p.waitForTimeout(500);
+  mm = await memoria(p);
+  ok('memoria piena: la versione leggera tiene la trama', mm && !(mm.riserva || []).length && mm.proposte.find(x => x.id === 'p1')?.synopsis === 'Trama.', JSON.stringify(mm && mm.proposte));
   await p.close2();
 }
 
@@ -428,4 +476,5 @@ export default async function run({ browser }) {
   await vuoti(browser);
   await computer(browser);
   await sempre(browser);
+  await completi(browser);
 }
