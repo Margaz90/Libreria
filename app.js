@@ -448,12 +448,18 @@
       .map(r => ({ ...r, uscita: isoOk2(String(r.uscita || "")) ? r.uscita : "", voti: (r.voti || []).slice(), lingua: linguaNov(r) || lingua }));
     const perAutore = new Map(); validi.forEach(h => { const k = chiaveM(h.author); if (!perAutore.has(k)) perAutore.set(k, []); perAutore.get(k).push(h); });
     validi.forEach(h => { h.ried = riedizione(h, perAutore.get(chiaveM(h.author))); h.nuova = h.ried ? "" : h.uscita; }); // solo fra libri dello stesso autore
-    const uniti = [];
+    // Confronti solo con i libri dello stesso autore o con lo stesso ISBN (stessoLibro non ne riconosce altri): v111, più veloce.
+    const indice = () => { const a = new Map(), i = new Map(), metti = (m, k, x) => { if (k) { if (!m.has(k)) m.set(k, []); m.get(k).push(x); } };
+      return { metti: x => { metti(a, chiaveM(x.author), x); metti(i, parseIsbn(x.isbn), x); }, simili: h => (i.get(parseIsbn(h.isbn)) || []).concat(a.get(chiaveM(h.author)) || []) }; };
+    const lib = indice(); (books || []).forEach(lib.metti);
+    const uniti = [], uIdx = indice(), pos = new Map();
     for (const h of validi) {
-      if ((books || []).some(b => stessoLibro(b, h))) continue; // già in libreria o nella lista dei desideri
-      const d = uniti.find(x => x.lingua === h.lingua && stessoLibro(x, h)); // stessa opera in un'altra lingua: libri diversi
-      if (!d) { uniti.push(h); continue; }
+      if (lib.simili(h).some(b => stessoLibro(b, h))) continue; // già in libreria o nella lista dei desideri
+      const d = uIdx.simili(h).filter(x => x.lingua === h.lingua && stessoLibro(x, h)).sort((x, y) => pos.get(x) - pos.get(y))[0]; // stessa opera in un'altra lingua: libri diversi
+      if (!d) { pos.set(h, uniti.length); uniti.push(h); uIdx.metti(h); continue; }
+      const senzaIsbn = !parseIsbn(d.isbn);
       for (const k of ["isbn", "cover", "synopsis", "uscita", "year", "edYear", "pages", "genere"]) if (!d[k] && h[k]) d[k] = h[k];
+      if (senzaIsbn && parseIsbn(d.isbn)) uIdx.metti(d); // ora si trova anche per ISBN
       d.voti.push(...h.voti); if (h.nuova > (d.nuova || "")) d.nuova = h.nuova; // la data che conta è quella di un'edizione che non è una riedizione
     }
     const voce = (h, extra = {}) => ({ id: idNovita(h), title: h.title, author: h.author, isbn: parseIsbn(h.isbn), cover: h.cover || "", year: annoNov(h) || undefined,

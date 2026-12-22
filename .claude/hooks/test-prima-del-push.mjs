@@ -20,7 +20,7 @@ const toMain = args.some(a => /(^|:)main$/.test(a)) || (args.length < 2 && branc
 if (!toMain) process.exit(0);
 
 // Il limite va alzato insieme al timeout in .claude/settings.json (in secondi, un po' più largo).
-const LIMITE = 1080000;
+const LIMITE = 1500000; // 25 minuti (alzato il 22 dicembre 2026: la suite dura circa 14 minuti e mezzo)
 const inizio = Date.now();
 const run = spawnSync(process.execPath, ['test/run.mjs'], { cwd: dir, encoding: 'utf8', timeout: LIMITE });
 const durata = Date.now() - inizio;
