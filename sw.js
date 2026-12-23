@@ -3,7 +3,7 @@
      Una versione nuova (VERSION) si scarica intera all'installazione, fresca dal server, e arriva con «Aggiorna».
    - Font, Firebase e copertine: copia locale prima, rete solo la prima volta.
    - Ricerche su Google Books: sempre dalla rete. */
-const VERSION = "v112";
+const VERSION = "v113";
 const SHELL = `libreria-shell-${VERSION}`;
 const ASSETS = "libreria-asset-v1";
 const LIBS = "libreria-lib-v1"; // lettore ISBN, font e Firebase: restano in cache tra una versione e l'altra, così funziona anche offline
@@ -56,6 +56,18 @@ async function copiaPrima(req) {
   return hit || networkFirst(req);
 }
 
+// Font e Firebase (v113): chiesti in modo da vedere se il server ha risposto bene, e tenuti in copia solo in quel caso. Prima una
+// risposta con un errore restava in copia per sempre. Una copia vecchia, di cui non si sa se è buona, si usa solo se la rete non risponde.
+async function libreria(req) {
+  const cache = await caches.open(LIBS), hit = await cache.match(req, { ignoreVary: true });
+  if (hit && hit.type !== "opaque") return hit;
+  try {
+    const res = await fetch(new Request(req.url, { mode: "cors", credentials: "omit" }));
+    if (res.ok) { cache.put(req, res.clone()).catch(() => {}); return res; }
+    return hit || res;
+  } catch { return hit || fetch(req).catch(() => Response.error()); }
+}
+
 async function cacheFirst(req, cacheName = ASSETS) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(req);
@@ -81,7 +93,7 @@ self.addEventListener("fetch", e => {
   if (url.hostname === "www.googleapis.com") return; // ricerche: solo rete
   // Font e SDK di Firebase (v108): nella cache delle librerie, che non si sfoltisce; tra le copertine sparivano per primi
   if (url.hostname.endsWith("fonts.googleapis.com") || url.hostname.endsWith("fonts.gstatic.com") || url.hostname === "cdn.jsdelivr.net") {
-    e.respondWith(cacheFirst(req, LIBS));
+    e.respondWith(libreria(req));
     return;
   }
   if (url.hostname.endsWith("books.google.com") || url.hostname.endsWith("books.googleusercontent.com") ||

@@ -17,7 +17,7 @@ Diego ha chiesto di pubblicare: invocare questa skill vale come approvazione per
 - Aggiorna "ora vNN" nelle Regole di lavoro di `CLAUDE.md`.
 
 ## 3. Test
-- Lancia `node test/run.mjs` (tutti i test, circa un minuto). Se le porte 8765/8766 sono occupate, ferma prima i vecchi server di prova.
+- Lancia `node test/run.mjs` (tutti i test, circa 4 minuti). Se le porte da 8765 a 8797 sono occupate, ferma prima i vecchi server di prova.
 - Se un test fallisce: **non pubblicare**. Correggi la causa (non il test), rilancia, e pubblica solo con tutto verde. Se la correzione esce da quanto chiesto, fermati e spiega a Diego cosa non va.
 - Se la modifica tocca l'aspetto, guarda anche uno screenshot a 390x844 e 1366x860.
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ok, ROOT, libri108 } from './lib.mjs';
 import { creaXlsx, creaZip } from './xlsx.mjs';
 
-const EXPORTS = ['spiega', 'fontiGiu', 'STATUS_ONE', 'FIELDS', 'volNo', 'seriesKey', 'today', 'clean', 'lettura', 'tidy', 'norm', 'isbn13From10', 'isbn10From13', 'wdIsbn', 'parseIsbn',
+const EXPORTS = ['spiega', 'fontiGiu', 'STATUS_ONE', 'FIELDS', 'volNo', 'seriesKey', 'today', 'clean', 'lettura', 'tidy', 'unisciLibro', 'norm', 'isbn13From10', 'isbn10From13', 'wdIsbn', 'parseIsbn',
   'computeStats', 'statDim', 'ysRows', 'MONTHS', 'num', 'nextInSeries', 'nextBooks', 'titleCore', 'sameTitle', 'isoOk', 'longDate', 'dayDiff', 'addDays', 'periodText', 'readingPace', 'paceText', 'linguaTesto', 'linguaDi', 'tramaMigliore', 'linguaEdizione', 'primaNellaLingua', 'gustiDi', 'idNovita', 'votoMostrato', 'novitaDa', 'dallaLibreria', 'pareItaliano', 'perche', 'pulisciViste', 'stessoLibro', 'riedizione', 'linguaNov', 'sitoDi', 'decodificaTesto', 'parseCSV', 'libriDaTabella', 'ESEMPI_MODELLO', 'leggiZip', 'righeXlsx'];
 
 export function caricaRegole() {
@@ -29,6 +29,20 @@ export default async function run() {
   ok('regole: tutte le funzioni attese ci sono', EXPORTS.every(k => R[k] !== undefined), EXPORTS.filter(k => R[k] === undefined).join(', '));
   const { lettura, clean, tidy } = R, O = '2026-10-31';
   const j = JSON.stringify;
+
+  { // ---- v113: Salva da una scheda mentre il libro è cambiato altrove ----
+    const base = { id: 'a', title: 'T', status: 'in-lettura', started: '2026-01-01', page: 50, rating: 0, notes: '', series: 'S', seriesNo: '1', spine: 'v' };
+    const U = (ora, mio) => R.unisciLibro({ ...base, ...ora }, base, { ...base, ...mio });
+    let u = U({ page: 180, updated: 9 }, { notes: 'n' });
+    ok('unisciLibro: campi diversi, si tengono tutti e due', u.page === 180 && u.notes === 'n' && u.updated === 9, j(u));
+    u = U({ status: 'letto', finished: '2026-02-01', page: 300 }, { rating: 4 });
+    ok('unisciLibro: finito altrove, voto messo qui', u.status === 'letto' && u.finished === '2026-02-01' && u.rating === 4 && u.page === 300, j(u));
+    u = U({ status: 'letto', finished: '2026-02-01' }, { status: 'da-leggere', started: undefined });
+    ok('unisciLibro: stato e date sempre dalla stessa parte', u.status === 'da-leggere' && !u.finished && !('started' in u), j(u));
+    u = U({ series: 'Saga', seriesNo: '3' }, { spine: undefined });
+    ok('unisciLibro: serie arrivata altrove e foto tolta qui', u.series === 'Saga' && u.seriesNo === '3' && !('spine' in u), j(u));
+    ok('unisciLibro: niente cambiato qui (0, vuoto e assente sono uguali), resta il libro di adesso', j(U({ page: 7, rating: 5 }, { rating: undefined, notes: undefined })) === j({ ...base, page: 7, rating: 5 }));
+  }
 
   // ---- v92: «Carica i libri»: testo, CSV, tabella del modello ----
   ok('decodificaTesto: UTF-8 con BOM e Windows-1252', R.decodificaTesto(Uint8Array.of(0xEF, 0xBB, 0xBF, 0x63, 0x69, 0x61, 0x6F)) === 'ciao' && R.decodificaTesto(Uint8Array.of(0x50, 0x65, 0x72, 0xF2)) === 'Però'

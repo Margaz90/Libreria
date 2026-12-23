@@ -139,6 +139,8 @@
   // Le foto dei dorsi stanno in chiavi separate: così l'elenco principale resta leggero da salvare.
   const SPINE_KEY = id => "libreria-spine-" + id;
   const spineWritten = new Map();
+  // v113: foto che non sono rimaste su questo dispositivo (memoria piena). Il cloud non le cancella, le rimanda (cloud.js).
+  const fotoPerse = new Set(), fotoAvvisate = new Set();
   function load() {
     let v = [];
     try { v = JSON.parse(localStorage.getItem(LS_KEY) || "[]"); if (!Array.isArray(v)) v = []; } catch { v = []; }
@@ -146,24 +148,36 @@
       if (!b.updated) b.updated = b.added || 1;
       if (b.spine && !b.spineAt) b.spineAt = b.updated;
       if (b.spine && b.spine !== 1) { spineWritten.set(b.id, null); continue; } // dati vecchi: verranno spostati al prossimo salvataggio
-      if (b.spine === 1) { try { const d = localStorage.getItem(SPINE_KEY(b.id)); if (d) { b.spine = d; spineWritten.set(b.id, d); } else delete b.spine; } catch { delete b.spine; } }
+      if (b.spine === 1) { try { const d = localStorage.getItem(SPINE_KEY(b.id)); if (d) { b.spine = d; spineWritten.set(b.id, d); } else { delete b.spine; fotoPerse.add(b.id); } } catch { delete b.spine; fotoPerse.add(b.id); } }
     }
     return v;
   }
   function persist() {
     clearTimeout(persistTimer); persistTimer = null;
-    try {
-      const ids = new Set();
-      const slim = state.books.map(b => {
-        if (!b.spine) return b;
-        ids.add(b.id);
-        if (spineWritten.get(b.id) !== b.spine) { localStorage.setItem(SPINE_KEY(b.id), b.spine); spineWritten.set(b.id, b.spine); }
-        return { ...b, spine: 1 };
-      });
-      for (const id of [...spineWritten.keys()]) if (!ids.has(id)) { localStorage.removeItem(SPINE_KEY(id)); spineWritten.delete(id); }
-      localStorage.setItem(LS_KEY, JSON.stringify(slim));
-      return true;
-    } catch { toast("Spazio esaurito sul dispositivo: esporta un backup ed elimina qualche libro."); return false; }
+    const scrivi = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+    const togli = k => { try { localStorage.removeItem(k); } catch {} };
+    const ids = new Set(), foto = [];
+    const slim = state.books.map(b => {
+      if (!b.spine) return b;
+      ids.add(b.id); if (spineWritten.get(b.id) !== b.spine) foto.push(b);
+      return { ...b, spine: 1 };
+    });
+    for (const id of [...spineWritten.keys()]) if (!ids.has(id)) { togli(SPINE_KEY(id)); spineWritten.delete(id); }
+    // v113: prima l'elenco dei libri, poi le foto: una foto che non ci sta non blocca le altre modifiche.
+    // Se non ci sta nemmeno l'elenco si libera la memoria delle Novità, che si ricostruisce da sola.
+    const elenco = JSON.stringify(slim);
+    if (!scrivi(LS_KEY, elenco) && !(togli(NOV_INFO), scrivi(LS_KEY, elenco)) && !(togli(NOV_KEY), scrivi(LS_KEY, elenco))) {
+      toast("Spazio esaurito sul dispositivo: esporta un backup ed elimina qualche libro."); return false;
+    }
+    let nuove = 0;
+    for (const b of foto) {
+      const k = SPINE_KEY(b.id);
+      if (scrivi(k, b.spine) || (togli(k), scrivi(k, b.spine))) { spineWritten.set(b.id, b.spine); fotoAvvisate.delete(b.id); continue; }
+      spineWritten.set(b.id, null); // si riprova al prossimo salvataggio
+      if (!fotoAvvisate.has(b.id)) { fotoAvvisate.add(b.id); nuove++; }
+    }
+    if (nuove) toast("Spazio esaurito: la foto del dorso non resta su questo dispositivo. I libri sono salvati.", null, { ms: 6000 });
+    return true;
   }
   // Salvataggio raggruppato: più modifiche ravvicinate diventano una sola scrittura.
   let persistTimer = null;
@@ -232,6 +246,19 @@
   window.libreriaLettura = Object.freeze(lettura);
   // Il libro com'è salvato: formato (clean) e regole della lettura.
   const tidy = b => lettura.sistema(clean(b));
+  // v113: Salva da una scheda mentre il libro è cambiato altrove (altro dispositivo, lavori in sottofondo): `ora` è il libro
+  // di adesso, `base` la scheda com'era all'apertura, `mio` com'è ora. Restano le modifiche di `ora`, più quelle fatte nella
+  // scheda. I campi che vanno insieme (stato e date, serie, copertina, foto) si prendono tutti dalla stessa parte.
+  const INSIEME = [["status", "started", "finished", "finishedYear", "finishedAuto"], ["series", "seriesNo", "seriesNext", "seriesManual"], ["cover", "noCover", "coverManual"], ["spine", "spineRatio", "spineAt"]];
+  function unisciLibro(ora, base, mio) {
+    const val = v => (v === undefined || v === null || v === false || v === 0 ? "" : String(v)), out = { ...ora };
+    const soli = FIELDS.filter(k => k !== "added" && k !== "updated" && !INSIEME.some(g => g.includes(k))).map(k => [k]);
+    for (const g of [...INSIEME, ...soli]) {
+      if (!g.some(k => val(base[k]) !== val(mio[k]))) continue;
+      for (const k of g) if (mio[k] === undefined) delete out[k]; else out[k] = mio[k];
+    }
+    return out;
+  }
   // </regole>
   // Campi che spostano un libro (scaffale, ordine, filtro): se cambiano si ridisegna, altrimenti basta il suo dorso.
   // Un solo elenco per l'app e per il cloud (libreriaHost.moved); la serie conta solo nell'ordine Autore o con una ricerca attiva.
@@ -250,6 +277,7 @@
     if (data.spine && (!prev || prev.spine !== data.spine)) data.spineAt = data.updated;
     if (!id) id = newId();
     const nb = { ...data, id };
+    if (nb.spine) fotoPerse.delete(id);
     if (i >= 0) state.books[i] = nb; else state.books.push(nb);
     schedulePersist();
     if (ridisegno === "auto") {
@@ -553,6 +581,10 @@
   const enrich = { busy: false };
   // Generazione dei dati: il ripristino di una copia la incrementa e i lavori in sottofondo partiti prima si fermano.
   let dataGen = 0;
+  function fermaLavori() {
+    dataGen++; enrich.busy = false; state.coverJob = null;
+    const line = $("#enrich"); if (line) line.hidden = true;
+  }
   // Riempie i campi vuoti con quanto trovato da fetchInfo e salva; il dorso o la copertina compaiono subito.
   // Restituisce il libro salvato (un oggetto nuovo: chi continua a lavorarci usa questo).
   function fillInfo(b0, hit) {
@@ -659,10 +691,11 @@
     const minima = { ultimoGiro: n.ultimoGiro, motore: n.motore || 0, aperta: n.aperta || 0, viste: n.viste, mostrate: n.mostrate, proposte: [], uscite: [], originali: [], riserva: [] };
     for (const v of [n, leggera, leggerissima, minima]) { try { localStorage.setItem(NOV_KEY, JSON.stringify(v)); return; } catch {} }
   }
-  const novita = { busy: false };
+  const novita = { busy: false, provati: new Set() }; // provati: libri di cui si sono già cercati i dettagli in questa apertura
   // Dettagli delle Novità (v111): copertina, trama, pagine, anno e ISBN cercati per i libri a cui mancano (come «Aggiorna
-  // informazioni»), ricordati a parte per sempre (anche «non trovato», per non ricercarli); al massimo 12 ricerche per apertura.
-  const NOV_INFO = "libreria-novita-info";
+  // informazioni»), ricordati a parte. `ok`: le fonti hanno risposto tutte, quindi quello che manca non c'è e non si ricerca (v113: prima
+  // anche una fonte giù valeva come «non trovato»). Al massimo NOV_DETTAGLI libri per apertura, contati di nuovo dopo un giro.
+  const NOV_INFO = "libreria-novita-info", NOV_DETTAGLI = 12;
   const leggiInfo = () => { try { const o = JSON.parse(localStorage.getItem(NOV_INFO) || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch { return {}; } };
   function scriviInfo(o) {
     const k = Object.keys(o); if (k.length > 150) k.sort((a, b) => (o[a].t || 0) - (o[b].t || 0)).slice(0, k.length - 150).forEach(x => delete o[x]);
@@ -676,20 +709,26 @@
   async function completaNovita() {
     if (novita.completa || novita.busy || enrich.busy || !navigator.onLine) return;
     const info = leggiInfo(), n = leggiNovita(), v = novitaVisibili(n);
-    const lista = v.uscite.concat(v.proposte, v.originali, dallaLibreria(state.books, LINGUA).seguiti.map(x => conInfo(x, info))).filter(x => x && x.id && !info[x.id] && manca(x)).slice(0, 12);
+    const lista = v.uscite.concat(v.proposte, v.originali, dallaLibreria(state.books, LINGUA).seguiti.map(x => conInfo(x, info))).filter(x => x && x.id && !(info[x.id] && info[x.id].ok) && !novita.provati.has(x.id) && manca(x)).slice(0, Math.max(0, NOV_DETTAGLI - novita.provati.size));
     if (!lista.length) return;
-    novita.completa = true;
+    const gen = dataGen; novita.completa = true;
     try {
       for (const x of lista) {
-        const h = await fetchInfo({ title: x.title, author: x.author, isbn: x.isbn }).catch(() => null);
+        novita.provati.add(x.id);
+        const errori = {}, h = await fetchInfo({ title: x.title, author: x.author, isbn: x.isbn }, errori).catch(() => null);
+        if (gen !== dataGen) return; // usciti dall'account nel frattempo
+        const ok = !Object.keys(errori).some(c => !/^wikidata/.test(c)); // Wikidata non dà né copertine né trame
+        if (!h && !ok) continue;
         const o = leggiInfo();
-        o[x.id] = { t: Date.now(), ...(h ? { cover: h.cover || "", synopsis: String(h.synopsis || "").slice(0, 400), pages: h.pages || undefined, year: h.edYear || undefined, isbn: h.isbn || "" } : {}) };
+        o[x.id] = { t: Date.now(), ...(ok ? { ok: 1 } : {}), ...(h ? { cover: h.cover || "", synopsis: String(h.synopsis || "").slice(0, 400), pages: h.pages || undefined, year: h.edYear || undefined, isbn: h.isbn || "" } : {}) };
         scriviInfo(o);
         await sleep(window.libreriaNovitaMs ?? 300);
       }
     } finally {
-      novita.completa = false;
-      if (state.view === "novita" && !sheetOpen()) render();
+      if (gen === dataGen) {
+        novita.completa = false;
+        if (state.view === "novita" && !sheetOpen()) render();
+      }
     }
   }
   // Un giro: fino a 15 autori (Apple Books Italia e Google Books) e 5 generi (Google Books e Open Library), una richiesta alla volta.
@@ -720,6 +759,7 @@
       const oggi = today(), out = novitaDa(ris, state.books, oggi, LINGUA, gusti), da = addDays(oggi, -90);
       // Le uscite restano 90 giorni, ma solo se trovate con le stesse regole: quelle di regole vecchie non sono state ricontrollate (v86).
       const tieni = (nuovi, vecchi) => { const ids = new Set(nuovi.map(x => x.id)); return nuovi.concat((n.motore >= NOV_USCITE ? vecchi : []).filter(x => x && !ids.has(x.id) && x.uscita >= da)); };
+      novita.provati.clear(); // libri nuovi: di nuovo i loro dettagli
       scriviNovita({ ...n, motore: NOV_MOTORE, ultimoGiro: Date.now(), proposte: out.proposte, riserva: out.riserva, googleGiu: google > 0 && !googleOk, uscite: tieni(out.uscite, n.uscite), originali: tieni(out.originali, n.originali).slice(0, 6), viste: pulisciViste(n.viste, oggi) });
     } finally {
       novita.busy = false;
@@ -881,9 +921,7 @@
   async function restoreSnapshot(id) {
     let c; try { c = await copies("readonly", s => s.get(id)); } catch {}
     if (!c) return false; // letta prima della nuova copia: con 3 copie quella nuova cancellerebbe la più vecchia
-    dataGen++; // ferma «Completa autori e copertine» e la ricerca delle copertine, che riempirebbero di nuovo i libri
-    if (enrich.busy) { enrich.busy = false; const line = $("#enrich"); if (line) line.hidden = true; }
-    state.coverJob = null;
+    fermaLavori(); // «Completa autori e copertine» e la ricerca delle copertine riempirebbero di nuovo i libri
     await snapshot("Prima del ripristino");
     const now = Date.now(), cur = new Map(state.books.map(b => [b.id, b])), keep = new Set(c.books.map(b => b.id)), t = getTombs();
     const gone = state.books.filter(b => !keep.has(b.id)).map(b => b.id);
@@ -2503,7 +2541,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   // v107: il voto è facoltativo. Chi salva un libro appena passato a Letto senza stelle non viene fermato:
   // un avviso dopo il salvataggio offre «Dai le stelle» (il pallino «voto da aggiungere» resta come promemoria).
   const nuovoSenzaVoto = (sheet, holder) => { const st = $("#f-status", sheet); return !!st && st.value === "letto" && !(Number(holder.rating) > 0) && holder.status !== "letto"; };
-  const avvisoSenzaVoto = (id, testo) => toast(testo + " · senza voto", { label: "Dai le stelle", run: () => { const x = state.books.find(y => y.id === id); if (x) chiediStelle(x, n => { if (n) salvaLibro({ ...x, rating: n }); }); } });
+  const avvisoSenzaVoto = (id, testo) => toast(testo + " · senza voto", { label: "Dai le stelle", run: () => { const x = state.books.find(y => y.id === id); if (x) chiediStelle(x, n => { const y = n && state.books.find(z => z.id === id); if (y) salvaLibro({ ...y, rating: n }); }); } });
   function badYear(sheet) {
     const row = $("#f-year-row", sheet), inp = $("#f-year", sheet), err = $("#f-year-err", sheet);
     if (!row || !inp) return false;
@@ -2758,7 +2796,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   // </regole>
   function openBook(book) {
-    const b = { ...book }, ser0 = { ...book }; // ser0: serie all'apertura
+    const b = { ...book };
     const synB = `<section class="syn-b" id="s-syn-b"${b.synopsis ? "" : " hidden"}><h3>Trama</h3><p class="synopsis" id="s-syn">${esc(b.synopsis || "")}</p><button class="syn-more" id="s-syn-more" type="button" aria-expanded="false" aria-label="Mostra tutta la trama" hidden>…</button></section>`;
     const colo = `<section class="colo" id="s-colo" data-st="${esc(b.status || "")}" data-isbn="${esc(b.isbn || "")}">
         <div id="s-colo-facts"></div>
@@ -2903,9 +2941,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       if (badYear(sheet) || badDates(sheet)) return;
       const senza = nuovoSenzaVoto(sheet, b);
       readReading(sheet, b); readData(sheet, b);
-      const live = state.books.find(x => x.id === b.id); // serie arrivata in sottofondo a scheda aperta: si tiene
-      if (live && SER.every(k => (b[k] || "") === (ser0[k] || ""))) SER.forEach(k => { b[k] = live[k]; });
-      salvaLibro(b); closeSheet(); if (senza) avvisoSenzaVoto(b.id, "Salvato tra i Letti"); else toast("Salvato");
+      const live = state.books.find(x => x.id === b.id);
+      if (!live) { // v113: eliminato altrove a scheda aperta: non ricompare da solo
+        closeSheet(); toast(`«${b.title}» è stato eliminato da un altro dispositivo.`, { label: "Rimettilo", run: () => salvaLibro(b) }); return;
+      }
+      salvaLibro(live === book ? b : unisciLibro(live, base, b)); // cambiato altrove a scheda aperta: si uniscono le modifiche
+      closeSheet(); if (senza) avvisoSenzaVoto(b.id, "Salvato tra i Letti"); else toast("Salvato");
     };
     const bought = $("#s-bought", sheet);
     if (bought) bought.onclick = () => { const cur = state.books.find(x => x.id === b.id) || b; closeSheet(); setStatus(cur, "da-leggere"); };
@@ -2914,6 +2955,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       if (!del.dataset.armed) { del.dataset.armed = "1"; del.textContent = "Conferma eliminazione"; return; }
       eliminaConAnnulla(b.id); closeSheet();
     };
+    const base = { ...book }; readReading(sheet, base); readData(sheet, base); // la scheda com'è all'apertura, letta come farà «Salva»
     guardSheet(sheet, () => $("#s-save", sheet).click(), () => JSON.stringify(b));
   }
   window.libreriaScheda = Object.freeze({ period: periodText, pace: readingPace, paceText });
@@ -3109,6 +3151,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     clearTomb(id) { const t = getTombs(); delete t[id]; setTombs(t); },
     setLocal(id, book) {
       const i = state.books.findIndex(x => x.id === id);
+      fotoPerse.delete(id);
       if (!book) { if (i >= 0) state.books.splice(i, 1); return; }
       const nb = { ...tidy(book), id }; // regole della lettura anche sui libri in arrivo, senza cambiare `updated`
       if (i >= 0) state.books[i] = nb; else state.books.push(nb);
@@ -3116,6 +3159,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     renameLocal(from, to) {
       const b = state.books.find(x => x.id === from); if (!b) return;
       state.books = state.books.filter(x => x.id !== from); state.books.push({ ...b, id: to });
+      if (fotoPerse.delete(from)) fotoPerse.add(to);
+    },
+    fotoPerse: () => [...fotoPerse], // v113
+    rimettiFoto(id, spine, spineAt) { // foto tornata dal cloud: il libro resta com'è, `updated` compreso
+      const i = state.books.findIndex(x => x.id === id); fotoPerse.delete(id);
+      if (i >= 0 && !state.books[i].spine && spine) state.books[i] = { ...tidy({ ...state.books[i], spine, spineAt }), id };
     },
     refresh() { schedulePersist(); render(); },
     refreshChanged,
@@ -3243,14 +3292,14 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function chiudiPorta() { const el = $("#porta"); if (el) el.remove(); document.body.classList.remove("in-porta"); }
   // «Esci» (v94): via dal dispositivo i dati di questo account (restano nel cloud), così un'altra persona non li vede né li riceve.
   function pulisciDispositivo({ soloAccount = false } = {}) {
-    dataGen++; novita.busy = false; // i lavori in sottofondo dell'account che esce (Novità, copertine) non scrivono più
+    fermaLavori(); novita.busy = novita.completa = false; novita.provati.clear(); // i lavori in sottofondo dell'account che esce (Novità, copertine) non scrivono più
     if (soloAccount) { try { localStorage.removeItem(CLOUD_KEY); localStorage.removeItem(NOME_KEY); } catch {} mostraNome(); cloud.email = ""; if (PORTA) mostraPorta("accesso"); else render(); return; }
     try {
       for (const k of Object.keys(localStorage)) if (k === LS_KEY || k.startsWith("libreria-spine-") || [TOMB_KEY, CLOUD_KEY, NOV_KEY, NOV_INFO, NOME_KEY, SUGG_KEY].includes(k)) localStorage.removeItem(k);
     } catch {}
     try { indexedDB.deleteDatabase("libreria-copie"); } catch {} // le copie di «Annulla» contengono i libri di questo account
     try { const s = getSet(); delete s.goals; delete s.goalsAt; delete s.lastBackup; localStorage.setItem(SET_KEY, JSON.stringify(s)); } catch {} // l'obiettivo è dell'account (va nel cloud): non deve passare al prossimo
-    state.books = []; novitaMem = null; cloud.email = ""; mostraNome();
+    state.books = []; fotoPerse.clear(); novitaMem = null; cloud.email = ""; mostraNome();
     if (PORTA) mostraPorta("accesso"); else render();
   }
   // «Come ti chiami?» (v95): al primo ingresso senza nome (link via email) e da Altro → Account → «Il tuo nome».
@@ -3856,6 +3905,13 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     addEventListener("scroll", hidePeek, { passive: true });
     document.addEventListener("pointerdown", hidePeek);
   }
+
+  // v113: il service worker tiene in copia anche una copertina arrivata con un errore (non può accorgersene): se
+  // l'immagine non si vede la tolgo dalla copia, così la prossima volta si riscarica.
+  document.addEventListener("error", e => {
+    const src = e.target && e.target.tagName === "IMG" && e.target.src;
+    if (src && /^https:/.test(src) && "caches" in window) setTimeout(() => caches.open("libreria-asset-v1").then(c => c.delete(src, { ignoreVary: true })).catch(() => {}), 1000);
+  }, true);
 
   const dock = $("#dock");
   const fitDock = () => document.documentElement.style.setProperty("--dock-h", dock.offsetHeight + "px");

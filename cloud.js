@@ -51,15 +51,16 @@
     const g = gen;
     const up = [...pending], down = new Set(gone), tombs = H.tombs();
     pending.clear(); gone.clear();
-    const ops = [], spineDone = new Map();
+    const ops = [], spineDone = new Map(), perse = new Set(H.fotoPerse ? H.fotoPerse() : []);
     for (const id of up) {
       const b = H.books().find(x => x.id === id);
       if (!b) { down.add(id); continue; }
-      ops.push({ ref: books().doc(id), data: toDoc(b) });
+      const persa = !b.spine && perse.has(id) && id in ck.spineAt; // v113: la foto manca solo qui (memoria piena): nel cloud resta
+      ops.push({ ref: books().doc(id), data: persa ? { ...toDoc(b), hasSpine: true } : toDoc(b) });
       if (b.spine && ck.spineAt[id] !== b.spineAt) {
         ops.push({ ref: spines().doc(id), data: { data: b.spine, at: b.spineAt } });
         spineDone.set(id, b.spineAt);
-      } else if (!b.spine && id in ck.spineAt) {
+      } else if (!b.spine && !persa && id in ck.spineAt) {
         ops.push({ ref: spines().doc(id), del: true });
         spineDone.set(id, null);
       }
@@ -141,6 +142,12 @@
         if (lb) H.setLocal(id, null);
         if (R && R.book) gone.add(id);
       }
+    }
+    // v113: le foto che non erano rimaste su questo dispositivo tornano dal cloud
+    for (const id of H.fotoPerse ? H.fotoPerse() : []) {
+      const r = remote.get(id); if (!r || r.deleted || !r.hasSpine) { H.rimettiFoto(id); continue; }
+      const s = await spines().doc(id).get().catch(() => null); if (g !== gen) return;
+      if (s && s.exists) { ck.spineAt[id] = r.spineAt; H.rimettiFoto(id, s.data().data, r.spineAt); }
     }
     for (const id of Object.keys(tombs)) H.clearTomb(id);
     ck.uid = user.uid; saveCk();

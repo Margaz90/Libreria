@@ -20,7 +20,7 @@ const toMain = args.some(a => /(^|:)main$/.test(a)) || (args.length < 2 && branc
 if (!toMain) process.exit(0);
 
 // Il limite va alzato insieme al timeout in .claude/settings.json (in secondi, un po' più largo).
-const LIMITE = 1500000; // 25 minuti (alzato il 22 dicembre 2026: la suite dura circa 14 minuti e mezzo)
+const LIMITE = 1500000; // 25 minuti (largo apposta: la suite in parallelo dura circa 4 minuti, in fila circa 15)
 const inizio = Date.now();
 const run = spawnSync(process.execPath, ['test/run.mjs'], { cwd: dir, encoding: 'utf8', timeout: LIMITE });
 const durata = Date.now() - inizio;
@@ -44,6 +44,6 @@ process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: 'PreToolUse',
     permissionDecision: 'deny',
-    permissionDecisionReason: `Pubblicazione su main bloccata: i test non sono passati.\n${failed || out.slice(-1500)}\nCorreggi la causa (non i test) e rilancia \`node test/run.mjs\` prima di riprovare. Se le porte 8765/8766 sono occupate, ferma i vecchi server di prova.`
+    permissionDecisionReason: `Pubblicazione su main bloccata: i test non sono passati.\n${failed || out.slice(-1500)}\nCorreggi la causa (non i test) e rilancia \`node test/run.mjs\` prima di riprovare. Se le porte da 8765 a 8797 sono occupate, ferma i vecchi server di prova.`
   }
 }));
