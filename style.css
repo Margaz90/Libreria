@@ -895,6 +895,7 @@ html { scroll-behavior: smooth; }
 .nov-card .cover, .nov-card img { width: 100%; aspect-ratio: 2 / 3; height: auto; margin-bottom: 6px; }
 .nov-card .btn, .nov-out .btn { min-height: 44px; margin-top: 6px; }
 .nov-foot { font-size: 13px; }
+.nov-lib .hint { margin: 8px 0 10px; }
 .nov-scarti summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; } /* v114 */
 .nov-scarti summary::before { content: ""; width: 6px; height: 6px; margin: 0 10px 0 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
 .nov-scarti[open] summary::before { transform: rotate(45deg); }

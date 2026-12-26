@@ -38,7 +38,7 @@ export async function apri(browser, { libri = LIB, memoria = null, cfg = {}, lin
 }
 export const riapri = async p => { await p.reload(); await p.waitForSelector('#main'); };
 export const memoria = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || 'null'), KN);
-const finito = p => p.waitForFunction(k => { const m = JSON.parse(localStorage.getItem(k) || 'null'); return m && m.ultimoGiro > Date.now() - 60e3; }, KN, { timeout: 15000 }).catch(() => {});
+export const finito = p => p.waitForFunction(k => { const m = JSON.parse(localStorage.getItem(k) || 'null'); return m && m.ultimoGiro > Date.now() - 60e3; }, KN, { timeout: 15000 }).catch(() => {});
 
 async function giro(browser) {
   // Giro fatto 6 giorni fa: niente richieste
@@ -139,7 +139,7 @@ export const MEM = ({ giaMostrate = false } = {}) => ({ motore: 111, ultimoGiro:
     { id: 'p1', title: 'La spia nuova', author: 'Anna Nuova', isbn: '9788804222222', cover: '', synopsis: 'Trama.', year: 2025, perche: 'Hai letto 2 thriller', voto: { media: 4.2, voti: 1350, fonte: 'Google Books' }, genere: 'Thriller' },
     { id: 'p2', title: 'Il pendolo di Foucault', author: 'Umberto Eco', cover: '', perche: 'Dello stesso autore di «Il nome della rosa», a cui hai dato 4 stelle', voto: null },
   ] });
-const vai = async p => { await p.evaluate(() => window.scrollTo(0, 0)); await p.locator('#dock [data-view="novita"]').click(); await p.waitForSelector('.nov'); await p.waitForTimeout(600); }; // fine dell'animazione di apertura
+export const vai = async p => { await p.evaluate(() => window.scrollTo(0, 0)); await p.locator('#dock [data-view="novita"]').click(); await p.waitForSelector('.nov'); await p.waitForTimeout(600); }; // fine dell'animazione di apertura
 
 async function sezione(browser) {
   const p = await apri(browser, { memoria: MEM({ giaMostrate: true }) });
@@ -392,7 +392,7 @@ async function sempre(browser) {
   p = await apri(browser, { memoria: { motore: 111, ultimoGiro: Date.now() - DAY, proposte: [], uscite: [], viste: {}, mostrate: {} } });
   await riapri(p); await vai(p);
   const t = await p.locator('.nov').innerText();
-  ok('sezione vuota: la pila dei Da leggere, niente «niente di nuovo»', /Dalla tua libreria/.test(t) && /In pila/.test(t) && !/niente di nuovo/.test(t), t);
+  ok('sezione vuota: la pila dei Da leggere, niente «niente di nuovo»', /Intanto, dalla tua pila/.test(t) && /Le novità sono finite: ecco qualche libro che hai già\./.test(t) && /In pila/.test(t) && !/niente di nuovo/.test(t) && !/Dalla tua libreria/.test(t), t);
   await p.locator('.nov-lib [data-libro="d1"]').first().click(); await p.waitForSelector('.sheet');
   ok('sezione vuota: il tocco apre la scheda del libro', /In pila/.test(await p.locator('.sheet').innerText()));
   await p.close2();

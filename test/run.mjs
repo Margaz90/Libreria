@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium, startServers, results } from './lib.mjs';
 
-const ALL = ['interfaccia', 'altro', 'design', 'benvenuto', 'calma', 'chiaro', 'schermata', 'proposte', 'ricerche', 'accesso', 'sincronizzazione', 'aggiornamento', 'statistiche', 'schede', 'lettura', 'salvataggio', 'fonti', 'regole', 'trama', 'stelle', 'novita', 'sicurezza', 'isbn', 'isbn-verifica', 'funzioni', 'serie', 'frontespizio', 'firestore', 'robustezza'];
+const ALL = ['interfaccia', 'altro', 'design', 'benvenuto', 'calma', 'chiaro', 'schermata', 'proposte', 'ricerche', 'accesso', 'sincronizzazione', 'aggiornamento', 'statistiche', 'schede', 'lettura', 'salvataggio', 'fonti', 'regole', 'trama', 'stelle', 'novita', 'novita-giro', 'sicurezza', 'isbn', 'isbn-verifica', 'funzioni', 'serie', 'frontespizio', 'firestore', 'robustezza'];
 const args = process.argv.slice(2), inFila = args.includes('--in-fila'), nomi = args.filter(a => a !== '--in-fila');
 const chosen = nomi.length ? nomi : ALL;
 const unknown = chosen.filter(n => !ALL.includes(n));
@@ -37,7 +37,7 @@ async function insieme() {
   });
   await lancia('regole', 0); // misura dei tempi: da sola, a macchina scarica
   // Prima i gruppi più lunghi, così in fondo non resta una corsia sola a lavorare.
-  const LUNGHI = ['serie', 'funzioni', 'isbn', 'novita', 'accesso', 'interfaccia', 'robustezza', 'statistiche', 'frontespizio', 'isbn-verifica', 'fonti', 'sincronizzazione', 'lettura'];
+  const LUNGHI = ['serie', 'funzioni', 'isbn', 'novita', 'accesso', 'interfaccia', 'robustezza', 'novita-giro', 'statistiche', 'frontespizio', 'isbn-verifica', 'fonti', 'sincronizzazione', 'lettura'];
   const coda = [...LUNGHI, ...ALL.filter(n => !LUNGHI.includes(n) && n !== 'regole')];
   await Promise.all(Array.from({ length: corsie }, async (_, k) => { while (coda.length) await lancia(coda.shift(), k); }));
   console.log('\nTempi (s): ' + tempi.sort((a, b) => b[1] - a[1]).map(([n, s]) => `${n} ${s}`).join(', '));

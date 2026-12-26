@@ -31,4 +31,6 @@ Senza questi passi l'accesso risponde «requests-from-referer-…-are-blocked» 
    - **URI di reindirizzamento autorizzati**: aggiungi `https://mylibrary-2ea05--anteprima-v5cuceg4.web.app/__/auth/handler`
    - **Salva**. Possono servire alcuni minuti.
 
+Dopo aver salvato: chiudere del tutto la scheda di Safari e riaprire l'anteprima (se la chiave era stata rifiutata, l'app non richiama Google finché non si ricarica; 26 dicembre 2026).
+
 Dalla volta dopo l'indirizzo è già autorizzato.
