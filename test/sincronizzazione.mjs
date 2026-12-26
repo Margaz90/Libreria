@@ -1,5 +1,5 @@
 // Sincronizzazione tra tre dispositivi con il finto Firebase: accesso, modifiche, eliminazioni, foto, unione, obiettivo.
-import { APP, API, ok, wait, newPage, localBooks, resetCloud, libri108 } from './lib.mjs';
+import { APP, API, ok, wait, newPage, localBooks, resetCloud, putDoc, libri108 } from './lib.mjs';
 import { importa, ripristina } from './funzioni.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
@@ -110,6 +110,19 @@ export default async function ({ browser }) {
   await A.locator('.obiettivo-sc:visible, #tally .goal:visible').first().click(); await A.waitForSelector('#g-n'); await A.fill('#g-n', '5'); await A.click('#g-save');
   const goal = await wait(async () => (await B.evaluate(y => (JSON.parse(localStorage.getItem('libreria-settings') || '{}').goals || {})[y], year)) === 5, 8000).then(() => true, () => false);
   ok('obiettivo impostato su A arriva su B', goal);
+
+  // 10b. Libri scartati dalle Novità (v114): vanno e tornano, e un dispositivo indietro non cancella quelli degli altri
+  const NOVI = { motore: 111, ultimoGiro: Date.now(), aperta: 0, viste: {}, mostrate: {}, uscite: [], originali: [], riserva: [], proposte: [{ id: 'z1', title: 'Libro da scartare', author: 'Zeta Uno', gruppo: 'autori' }, { id: 'z2', title: 'Libro che resta', author: 'Zeta Due', gruppo: 'autori' }] };
+  for (const p of [A, B]) { await p.evaluate(n => localStorage.setItem('libreria-novita', JSON.stringify(n)), NOVI); await p.evaluate(() => scrollTo(0, 0)); await p.locator('[data-view="novita"]:visible').first().click(); await p.waitForSelector('[data-no="z1"]'); }
+  putDoc('users/u1/meta/scartati', { libri: { vecchio: { title: 'Scartato altrove', author: 'X', isbn: '', at: 1, via: 0 } } });
+  await A.locator('[data-no="z1"]').click();
+  ok('scartato su A: sparisce anche su B', await wait(async () => await B.locator('[data-no="z1"]').count() === 0, 6000).then(() => true, () => false));
+  const sc = (await (await fetch(`${API}/doc?path=${encodeURIComponent('users/u1/meta/scartati')}`)).json()).data;
+  ok('scartati nel cloud: quelli di altri dispositivi restano', !!sc?.libri?.vecchio && Object.values(sc.libri).some(x => x.title === 'Libro da scartare'), JSON.stringify(sc));
+  await wait(async () => /\(2\)/.test(await B.locator('.nov-scarti summary').innerText()), 6000).catch(() => {});
+  await B.locator('.nov-scarti summary').click(); await B.locator('.nov-scarti li', { hasText: 'Libro da scartare' }).locator('button').click();
+  ok('rimesso su B: torna anche su A', await wait(async () => await A.locator('[data-no="z1"]').count() === 1, 6000).then(() => true, () => false));
+  for (const p of [A, B]) { await p.evaluate(() => scrollTo(0, 0)); await p.locator('[data-view="lib"]:visible, [data-view="libreria"]:visible').first().click(); await p.waitForSelector('#main [data-id]'); }
 
   // 11. Ripristino di una copia su A: i libri tornano come prima anche su B
   await importa(A, [{ title: t2.title.toUpperCase(), author: t2.author }], true);

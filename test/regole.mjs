@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ok, ROOT, libri108 } from './lib.mjs';
 import { creaXlsx, creaZip } from './xlsx.mjs';
 
-const EXPORTS = ['spiega', 'fontiGiu', 'STATUS_ONE', 'FIELDS', 'volNo', 'seriesKey', 'today', 'clean', 'lettura', 'tidy', 'unisciLibro', 'norm', 'isbn13From10', 'isbn10From13', 'wdIsbn', 'parseIsbn',
+const EXPORTS = ['spiega', 'fontiGiu', 'STATUS_ONE', 'FIELDS', 'volNo', 'seriesKey', 'today', 'clean', 'lettura', 'tidy', 'unisciLibro', 'unisciScartati', 'norm', 'isbn13From10', 'isbn10From13', 'wdIsbn', 'parseIsbn',
   'computeStats', 'statDim', 'ysRows', 'MONTHS', 'num', 'nextInSeries', 'nextBooks', 'titleCore', 'sameTitle', 'isoOk', 'longDate', 'dayDiff', 'addDays', 'periodText', 'readingPace', 'paceText', 'linguaTesto', 'linguaDi', 'tramaMigliore', 'linguaEdizione', 'primaNellaLingua', 'gustiDi', 'idNovita', 'votoMostrato', 'novitaDa', 'dallaLibreria', 'pareItaliano', 'perche', 'pulisciViste', 'stessoLibro', 'riedizione', 'linguaNov', 'sitoDi', 'decodificaTesto', 'parseCSV', 'libriDaTabella', 'ESEMPI_MODELLO', 'leggiZip', 'righeXlsx'];
 
 export function caricaRegole() {
@@ -42,6 +42,19 @@ export default async function run() {
     u = U({ series: 'Saga', seriesNo: '3' }, { spine: undefined });
     ok('unisciLibro: serie arrivata altrove e foto tolta qui', u.series === 'Saga' && u.seriesNo === '3' && !('spine' in u), j(u));
     ok('unisciLibro: niente cambiato qui (0, vuoto e assente sono uguali), resta il libro di adesso', j(U({ page: 7, rating: 5 }, { rating: undefined, notes: undefined })) === j({ ...base, page: 7, rating: 5 }));
+  }
+
+  { // ---- v114: libri scartati dalle Novità ----
+    const s = (title, at, via = 0) => ({ title, author: 'A', isbn: '', at, via }), U = R.unisciScartati;
+    let u = U({ a: s('A', 5), b: s('B', 9, 1) }, { b: s('B', 3), c: s('C', 4) });
+    ok('unisciScartati: vince la voce più recente, si manda solo ciò che nel cloud manca o è vecchio', u.cambiato && j(Object.keys(u.tutti).sort()) === '["a","b","c"]' && u.tutti.b.via === 1 && j(Object.keys(u.manda).sort()) === '["a","b"]', j(u));
+    u = U(u.tutti, u.tutti);
+    ok('unisciScartati: uguali, niente da fare', !u.cambiato && !Object.keys(u.manda).length, j(u));
+    u = U(null, { x: 1, y: { title: ' ', at: 3 }, z: { title: 'Z' }, k: { title: 'K', at: 2, isbn: '<b>' } });
+    ok('unisciScartati: voci rotte ignorate', j(Object.keys(u.tutti)) === '["k"]' && u.tutti.k.isbn === '' && u.tutti.k.author === '', j(u));
+    const tanti = Object.fromEntries(Array.from({ length: 520 }, (_, i) => ['k' + i, s('T' + i, i + 1)]));
+    u = U(tanti, {});
+    ok('unisciScartati: al massimo 500, i più recenti', Object.keys(u.tutti).length === 500 && !u.tutti.k0 && !!u.tutti.k519);
   }
 
   // ---- v92: «Carica i libri»: testo, CSV, tabella del modello ----

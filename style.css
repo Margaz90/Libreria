@@ -881,7 +881,10 @@ html { scroll-behavior: smooth; }
 .nov-out { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .nov-out li { display: grid; grid-template-columns: 56px 1fr; gap: 6px 12px; align-items: start; }
 .nov-out li .cover, .nov-out li img { width: 56px; height: 84px; }
-.nov-out li .btn { grid-column: 2; justify-self: start; }
+.nov-out li .nov-az { grid-column: 2; }
+.nov-az { display: flex; flex-wrap: wrap; gap: 0 6px; } /* v114: «Lista dei desideri» e «Non mi interessa» */
+.nov-card .nov-az { display: grid; align-self: end; }
+.nov-no { color: var(--muted); font-weight: 500; padding-inline: 8px; }
 .nov-t, .nov-card { display: grid; gap: 2px; min-width: 0; }
 .nov-t span, .nov-card > span { color: var(--muted); font-size: 14px; }
 .nov-when { color: var(--accent) !important; font-weight: 600; }
@@ -892,6 +895,14 @@ html { scroll-behavior: smooth; }
 .nov-card .cover, .nov-card img { width: 100%; aspect-ratio: 2 / 3; height: auto; margin-bottom: 6px; }
 .nov-card .btn, .nov-out .btn { min-height: 44px; margin-top: 6px; }
 .nov-foot { font-size: 13px; }
+.nov-scarti summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; } /* v114 */
+.nov-scarti summary::before { content: ""; width: 6px; height: 6px; margin: 0 10px 0 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.nov-scarti[open] summary::before { transform: rotate(45deg); }
+.nov-scarti summary::-webkit-details-marker { display: none; }
+.nov-scarti ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.nov-scarti li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--rule); }
+.nov-scarti li .btn { min-height: 44px; flex: none; }
+.nov-scarti b { overflow-wrap: anywhere; }
 .nov-pop { display: grid; gap: 10px; } /* pop-up delle uscite (v84) */
 .nov-pop h2 { margin: 0; color: var(--title); }
 .nov-pop .sub { margin: 0; }
@@ -912,8 +923,8 @@ html { scroll-behavior: smooth; }
 .nov-det-dati { margin: 0 0 4px; font-size: 14px; color: var(--ink); }
 .nov-det h3 { margin: 4px 0; font-size: 15px; color: var(--title); }
 .nov-det .synopsis { margin: 0; line-height: 1.55; }
-.nov-det .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.nov-det .actions .btn { min-height: 44px; }
+.nov-det .actions { display: flex; flex-wrap: wrap; gap: 8px 5px; }
+.nov-det .actions .btn { min-height: 44px; padding-inline: 11px; }
 
 /* Porta d'ingresso (v94): a pagina intera, sopra tutto; il resto dell'app nascosto finché non si entra */
 body.in-porta > :not(#porta):not(.toast):not(.update-bar) { display: none !important; }

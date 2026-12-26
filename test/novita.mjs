@@ -251,7 +251,8 @@ async function dettaglio(browser) {
   const t = await p.locator('.nov-det').innerText();
   ok('dettaglio dalla copertina: titolo, autore, pagine, genere, voto, motivo, trama completa, ISBN', /La spia nuova/.test(t) && /Anna Nuova/.test(t) && /352 pagine/.test(t) && /Thriller/.test(t) && /★ 4,2 · 1\.350 voti/.test(t) && /Hai letto 2 thriller/.test(t) && /Londra piovosa/.test(t) && /Molto lunga\. Molto lunga/.test(t) && /9788804222222/.test(t), t);
   const bs = await p.locator('.nov-det .actions button').all();
-  ok('dettaglio: «Lista dei desideri» e «Chiudi», alti almeno 44 px', JSON.stringify(await p.locator('.nov-det .actions button').allInnerTexts()) === JSON.stringify(['Lista dei desideri', 'Chiudi']) && (await Promise.all(bs.map(b => b.boundingBox()))).every(b => b.height >= 44));
+  ok('dettaglio: i tre pulsanti stanno su una riga', new Set((await Promise.all(bs.map(b => b.boundingBox()))).map(b => b.y)).size === 1);
+  ok('dettaglio: «Lista dei desideri», «Non mi interessa» e «Chiudi», alti almeno 44 px', JSON.stringify(await p.locator('.nov-det .actions button').allInnerTexts()) === JSON.stringify(['Lista dei desideri', 'Non mi interessa', 'Chiudi']) && (await Promise.all(bs.map(b => b.boundingBox()))).every(b => b.height >= 44));
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   ok('dettaglio: Esc chiude', await p.locator('.nov-det').count() === 0);
   await p.locator('.nov-out [data-nov="u1"]').first().click(); await p.waitForSelector('.nov-det');
@@ -460,7 +461,64 @@ async function completi(browser) {
   await p.close2();
 }
 
+// «Non mi interessa» e «Libri scartati» (v114)
+async function scartati(browser) {
+  const m = MEM({ giaMostrate: true });
+  m.proposte = m.proposte.concat(Array.from({ length: 10 }, (_, i) => ({ id: 'q' + i, title: 'Altro libro ' + i, author: 'Autore ' + i, gruppo: 'generi', voto: null })));
+  m.riserva = [{ id: 'r1', title: 'Dalla riserva', author: 'Bea Riserva', gruppo: 'generi', voto: null }];
+  m.originali = [{ id: 'o:1', title: 'English One', author: 'Mick Herron', uscita: iso(20), voto: null }];
+  const SAGA = { id: 's1', title: 'La saga, primo', author: 'Mick Herron', status: 'letto', rating: 4, genre: 'Thriller', finished: '2025-03-01', added: 1, series: 'Saga', seriesNo: '1', seriesNext: 'Il seguito vero' };
+  const p = await apri(browser, { memoria: m, libri: LIB.concat([SAGA]) });
+  await riapri(p); await vai(p);
+  const testo = () => p.locator('.nov').evaluate(n => { const c = n.cloneNode(true); c.querySelectorAll('.nov-scarti').forEach(x => x.remove()); return c.textContent; });
+  const scarti = () => p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('libreria-scartati') || '{}')));
+  const n = await p.locator('.nov [data-wish]').count();
+  ok('scarta: «Non mi interessa» sotto ogni novità (uscite, proposte, seguiti, originali)', n >= 16 && await p.locator('.nov [data-no]').count() === n, `${n} / ${await p.locator('.nov [data-no]').count()}`);
+  ok('scarta: niente «Libri scartati» finché non ce ne sono', await p.locator('.nov-scarti').count() === 0);
+  const no = p.locator('[data-no="p1"]');
+  ok('scarta: etichetta con il titolo e 44 px', /Non mi interessa/.test(await no.innerText()) && /^Non mi interessa: «La spia nuova»/.test(await no.getAttribute('aria-label')) && (await no.boundingBox()).height >= 44);
+  ok('scarta: nelle uscite i due pulsanti stanno sulla stessa riga', await p.evaluate(() => { const [a, b] = document.querySelectorAll('.nov-out li .nov-az button'); return a.getBoundingClientRect().top === b.getBoundingClientRect().top; }));
+  ok('scarta: niente scorrimento orizzontale', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  ok('scarta: prima il libro di riserva non si vede', !/Dalla riserva/.test(await testo()));
+  await no.click(); await p.waitForTimeout(300);
+  ok('scarta: il libro sparisce e la riserva prende il posto', !/La spia nuova/.test(await testo()) && /Dalla riserva/.test(await testo()));
+  ok('scarta: non entra in libreria', !(await localBooks(p)).some(b => b.title === 'La spia nuova'));
+  ok('scarta: il fuoco passa al libro vicino', await p.evaluate(() => !!document.activeElement?.dataset?.no));
+  await p.locator('.toast button', { hasText: 'Annulla' }).click(); await p.waitForTimeout(300);
+  ok('scarta: «Annulla» lo rimette', /La spia nuova/.test(await testo()) && await p.locator('.nov-scarti').count() === 0);
+  for (const id of ['p1', 'u1', 'o:1', 's:s1']) { await p.locator(`[data-no="${id}"]`).click(); await p.waitForTimeout(150); }
+  let t = await testo();
+  ok('scarta: via anche uscite, originali e seguiti', !/La spia nuova|Il nuovo di Herron|English One|Il seguito vero/.test(t), t.slice(0, 300));
+  await riapri(p); await vai(p); t = await testo();
+  ok('scarta: anche dopo la riapertura', !/La spia nuova|Il nuovo di Herron|English One|Il seguito vero/.test(t));
+  // dalla scheda di dettaglio
+  await p.locator('[data-nov="p2"]').first().click(); await p.locator('.nov-det [data-det="no"]').click(); await p.waitForTimeout(500);
+  ok('scarta: dalla scheda di dettaglio', !/Foucault/.test(await testo()) && await p.locator('.nov-det').count() === 0);
+  // elenco
+  const el = p.locator('.nov-scarti');
+  ok('scartati: elenco chiuso con il numero', /Libri scartati \(5\)/.test(await el.locator('summary').innerText()) && !(await el.evaluate(d => d.open)) && (await el.locator('summary').boundingBox()).height >= 44, await el.locator('summary').innerText());
+  await el.locator('summary').click();
+  const righe = await el.locator('li').allInnerTexts();
+  ok('scartati: dal più recente, con titolo e autore', righe.length === 5 && /Il pendolo di Foucault[\s\S]*Umberto Eco/.test(righe[0]), JSON.stringify(righe));
+  await el.locator('li', { hasText: 'La spia nuova' }).locator('button').click(); await p.waitForTimeout(300);
+  ok('scartati: «Rimetti» lo riporta, l\'elenco resta aperto', /La spia nuova/.test(await testo()) && await p.locator('.nov-scarti li').count() === 4 && await p.locator('.nov-scarti').evaluate(d => d.open));
+  // un nuovo giro che ritrova uno scartato in un'altra edizione
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('libreria-scartati')); s.altra = { title: 'Giallo ritrovato', author: 'Una Scrittrice', isbn: '', at: Date.now(), via: 0 }; localStorage.setItem('libreria-scartati', JSON.stringify(s)); const n = JSON.parse(localStorage.getItem('libreria-novita')); n.ultimoGiro = Date.now() - 8 * 864e5; localStorage.setItem('libreria-novita', JSON.stringify(n)); });
+  await p.route(/openlibrary\.org/, r => json(r, { docs: [{ title: 'Giallo ritrovato', author_name: ['Una Scrittrice'], language: ['ita'], first_publish_year: 2025 }, { title: 'Giallo mai visto', author_name: ['Altra Penna'], language: ['ita'], first_publish_year: 2025 }] }));
+  await riapri(p); await finito(p);
+  const mm = await memoria(p), tit = mm.proposte.concat(mm.riserva).map(x => x.title);
+  ok('scarta: il giro nuovo non lo sceglie, nemmeno di riserva', tit.includes('Giallo mai visto') && !tit.includes('Giallo ritrovato'), JSON.stringify(tit));
+  // testo ostile dal cloud, e uscita dall'account
+  await p.evaluate(() => window.libreriaHost.unisciScartati({ x: { title: '<img src=x onerror=window.__x=1>', author: '<b>a</b>', at: Date.now() + 5 } })); await vai(p);
+  ok('scartati: i testi non diventano HTML', await p.locator('.nov-scarti li img, .nov-scarti li b b').count() === 0 && !(await p.evaluate(() => window.__x)));
+  ok('scartati: nessun errore in console', !p.errs.length, p.errs.join(' / '));
+  await p.evaluate(() => window.libreriaHost.pulisci());
+  ok('Esci: gli scartati non restano sul dispositivo', (await scarti()).length === 0 && await p.evaluate(() => localStorage.getItem('libreria-scartati') === null));
+  await p.close2();
+}
+
 export default async function run({ browser }) {
+  await scartati(browser);
   await esceDuranteGiro(browser);
   await libriDalCloud(browser);
   await popup(browser);

@@ -7,7 +7,11 @@
   const docRef = path => ({
     id: path.split('/').pop(), path,
     get: () => getDoc(path).then(j => ({ exists: j.exists, id: path.split('/').pop(), data: () => j.data })),
-    set: data => put(path, data),
+    set: (data, opts) => { // merge: true unisce anche le mappe annidate, come Firestore
+      if (!opts || !opts.merge) return put(path, data);
+      const mappa = v => v && typeof v === 'object' && !Array.isArray(v), unisci = (a, b) => { const o = { ...a }; for (const k in b) o[k] = mappa(b[k]) && mappa(o[k]) ? unisci(o[k], b[k]) : b[k]; return o; };
+      return getDoc(path).then(j => put(path, unisci(j.data || {}, data)));
+    },
     delete: () => put(path, null),
     onSnapshot: next => {
       let last = null, stopped = false;

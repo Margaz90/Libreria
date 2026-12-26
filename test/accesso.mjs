@@ -293,7 +293,7 @@ async function elimina(browser) {
   const ADMIN = '46AtxF1piJQGsWcqm665Wjf6nFA3', now = Date.now();
   const doc = p => fetch(`${API}/doc?path=${encodeURIComponent(p)}`).then(r => r.json()), col = p => fetch(`${API}/col?path=${encodeURIComponent(p)}`).then(r => r.json());
   const prepara = uid => { ['Uno', 'Due'].forEach((t, i) => putDoc(`users/${uid}/books/e${i}`, { title: t, author: 'A', status: 'da-leggere', updated: now, added: now, hasSpine: i === 0, spineAt: 1, deleted: false }));
-    putDoc(`users/${uid}/spines/e0`, { data: 'data:image/png;base64,AAAA', at: 1 }); putDoc(`users/${uid}/meta/goals`, { goals: { 2026: 10 }, updated: 1 }); putDoc(`users/${uid}/meta/profilo`, { nome: 'Elena', updated: 1 }); };
+    putDoc(`users/${uid}/spines/e0`, { data: 'data:image/png;base64,AAAA', at: 1 }); putDoc(`users/${uid}/meta/goals`, { goals: { 2026: 10 }, updated: 1 }); putDoc(`users/${uid}/meta/profilo`, { nome: 'Elena', updated: 1 }); putDoc(`users/${uid}/meta/scartati`, { libri: { k: { title: 'T', author: 'A', isbn: '', at: 1, via: 0 } } }); };
   const pagina = async (uid, email, extra = {}) => {
     putDoc(`invitati/${email}`, { aggiunto: 1, da: ADMIN });
     const p = await newPage(browser, { init: { fn: ([u, e, x]) => { window.libreriaPorta = true; if (!localStorage.getItem('fake-init')) { localStorage.setItem('fake-init', '1'); localStorage.setItem('fake-popup', 'ok'); localStorage.setItem('fake-uid', u); localStorage.setItem('fake-email', e); localStorage.setItem('fake-name', 'Elena'); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); } }, arg: [uid, email, extra] } });
@@ -310,7 +310,7 @@ async function elimina(browser) {
   const A = await pagina('el1', 'el1@example.com');
   await elimina2(A);
   await A.waitForSelector('#porta', { timeout: 10000 }).catch(() => {});
-  const vuoto = (await col('users/el1/books')).length === 0 && (await col('users/el1/spines')).length === 0 && !(await doc('users/el1/meta/goals')).exists && !(await doc('users/el1/meta/profilo')).exists;
+  const vuoto = (await col('users/el1/books')).length === 0 && (await col('users/el1/spines')).length === 0 && !(await doc('users/el1/meta/goals')).exists && !(await doc('users/el1/meta/profilo')).exists && !(await doc('users/el1/meta/scartati')).exists;
   ok('Elimina: libri, foto, obiettivo e nome tolti dal cloud', vuoto, JSON.stringify(await col('users/el1/books')));
   ok('Elimina: tolto anche l\'invito, eliminato l\'account, dispositivo pulito', !(await doc('invitati/el1@example.com')).exists && (await A.evaluate(() => localStorage.getItem('fake-deleted'))) === 'el1'
     && (await localBooks(A)).length === 0 && (await A.locator('#porta').count()) === 1);

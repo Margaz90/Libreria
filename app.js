@@ -536,6 +536,15 @@
     }
     return { uscite, originali, proposte, riserva };
   }
+  // Libri scartati dalle Novità (v114), uniti tra questo dispositivo (`qui`) e il cloud (`la`): per ognuno vince la voce più
+  // recente. `via: 1` è un libro rimesso: resta come segno, così anche gli altri dispositivi lo rimettono.
+  function unisciScartati(qui, la) {
+    const pulito = o => Object.fromEntries(Object.entries(o || {}).filter(([k, s]) => k && s && String(s.title || "").trim() && Number(s.at) > 0)
+      .map(([k, s]) => [k, { title: String(s.title).slice(0, 200), author: String(s.author || "").slice(0, 200), isbn: parseIsbn(s.isbn) || "", at: Number(s.at), via: s.via ? 1 : 0 }]));
+    const a = pulito(qui), b = pulito(la), nuovi = Object.keys(b).filter(k => !a[k] || b[k].at > a[k].at);
+    const tutti = Object.entries({ ...a, ...Object.fromEntries(nuovi.map(k => [k, b[k]])) }).sort((x, y) => y[1].at - x[1].at).slice(0, 500);
+    return { tutti: Object.fromEntries(tutti), cambiato: nuovi.length > 0, manda: Object.fromEntries(Object.entries(a).filter(([k, s]) => !b[k] || s.at > b[k].at)) };
+  }
   // Uscite già mostrate: si dimenticano quelle uscite più di 90 giorni fa.
   function pulisciViste(viste, oggi) {
     const da = addDays(oggi, -90), out = {};
@@ -665,7 +674,7 @@
   }
 
   // ---- Novità per te (v84): giro settimanale in sottofondo e memoria sul dispositivo (mai nel cloud né nei backup) ----
-  const NOV_KEY = "libreria-novita", NOV_GIORNI = 7;
+  const NOV_KEY = "libreria-novita", SCARTI_KEY = "libreria-scartati", NOV_GIORNI = 7;
   const NOV_MOTORE = 111; // versione delle regole delle novità: se l'ultimo giro è di una versione più vecchia, aprendo la sezione si rifà (una volta)
   const NOV_USCITE = 86; // versione delle regole delle uscite (v111): un giro con regole delle proposte nuove non butta le uscite trovate prima
   // Lingua dell'edizione da Open Library (codici a tre lettere): quella del telefono se c'è tra le sue lingue, altrimenti la prima.
@@ -709,7 +718,7 @@
   async function completaNovita() {
     if (novita.completa || novita.busy || enrich.busy || !navigator.onLine) return;
     const info = leggiInfo(), n = leggiNovita(), v = novitaVisibili(n);
-    const lista = v.uscite.concat(v.proposte, v.originali, dallaLibreria(state.books, LINGUA).seguiti.map(x => conInfo(x, info))).filter(x => x && x.id && !(info[x.id] && info[x.id].ok) && !novita.provati.has(x.id) && manca(x)).slice(0, Math.max(0, NOV_DETTAGLI - novita.provati.size));
+    const lista = v.uscite.concat(v.proposte, v.originali, dallaLibreria(conScartati(), LINGUA).seguiti.map(x => conInfo(x, info))).filter(x => x && x.id && !(info[x.id] && info[x.id].ok) && !novita.provati.has(x.id) && manca(x)).slice(0, Math.max(0, NOV_DETTAGLI - novita.provati.size));
     if (!lista.length) return;
     const gen = dataGen; novita.completa = true;
     try {
@@ -756,7 +765,7 @@
       }
       if (!risposte) novita.senzaRisposta = true;
       if (gen !== dataGen || !risposte) return; // nessuna fonte ha risposto: si tengono le novità di prima e si riprova alla prossima apertura
-      const oggi = today(), out = novitaDa(ris, state.books, oggi, LINGUA, gusti), da = addDays(oggi, -90);
+      const oggi = today(), out = novitaDa(ris, conScartati(), oggi, LINGUA, gusti), da = addDays(oggi, -90);
       // Le uscite restano 90 giorni, ma solo se trovate con le stesse regole: quelle di regole vecchie non sono state ricontrollate (v86).
       const tieni = (nuovi, vecchi) => { const ids = new Set(nuovi.map(x => x.id)); return nuovi.concat((n.motore >= NOV_USCITE ? vecchi : []).filter(x => x && !ids.has(x.id) && x.uscita >= da)); };
       novita.provati.clear(); // libri nuovi: di nuovo i loro dettagli
@@ -768,15 +777,41 @@
     }
   }
   window.libreriaNovita = Object.freeze({ giro: giroNovita, leggi: leggiNovita, popup: () => mostraPopupNovita() });
-  // Un libro delle novità è già in libreria (anche se arrivato dal cloud o aggiunto a mano dopo il giro)?
-  const giaInLibreria = x => state.books.some(b => stessoLibro(b, x)); // anche con il titolo in due lingue (v85)
+  // «Non mi interessa» (v114): gli scartati valgono come libri che ci sono già, in ogni edizione che `stessoLibro` riconosce.
+  let scartiMem = null; // copia della sessione: vale anche se la memoria del dispositivo è piena
+  const leggiScartati = () => { if (!scartiMem) { let o = null; try { o = JSON.parse(localStorage.getItem(SCARTI_KEY) || "null"); } catch {} scartiMem = unisciScartati(o, null).tutti; } return scartiMem; };
+  const scriviScartati = o => { scartiMem = o; try { localStorage.setItem(SCARTI_KEY, JSON.stringify(o)); } catch {} };
+  const scartati = () => Object.entries(leggiScartati()).filter(([, s]) => !s.via).map(([k, s]) => ({ ...s, k })).sort((a, b) => b.at - a.at);
+  const conScartati = () => state.books.concat(scartati().map(s => ({ title: s.title, author: s.author, isbn: s.isbn, status: "desiderato" })));
+  function segnaScartati(voci) { // [[chiave, voce]]
+    const o = { ...leggiScartati() }, ora = Date.now();
+    for (const [k, s] of voci) o[k] = { title: s.title, author: s.author || "", isbn: parseIsbn(s.isbn) || "", via: s.via ? 1 : 0, at: Math.max(ora, ((o[k] && o[k].at) || 0) + 1) };
+    scriviScartati(unisciScartati(o, null).tutti);
+    render(); aggiornaPallinoNovita();
+    voci.forEach(([k]) => cloudHook("scartati", k));
+  }
+  function scartaNovita(id) {
+    const x = tutteNovita(leggiNovita()).find(y => y && y.id === id); if (!x) return;
+    const posto = [...document.querySelectorAll("#main [data-no]")].findIndex(b => b.dataset.no === id);
+    segnaScartati([[idNovita(x), x]]);
+    const no = document.querySelectorAll("#main [data-no]"), vicino = no[Math.min(posto, no.length - 1)];
+    if (posto >= 0 && vicino) vicino.focus({ preventScroll: true });
+    toast("Non te lo propongo più", { label: "Annulla", run: () => rimettiNovita(idNovita(x)) });
+  }
+  function rimettiNovita(k) { // toglie anche le altre edizioni scartate dello stesso libro, che lo terrebbero nascosto
+    const s = leggiScartati()[k]; if (!s) return;
+    segnaScartati(scartati().filter(y => y.k === k || stessoLibro(y, s)).map(y => [y.k, { ...y, via: 1 }]));
+  }
+  // Un libro delle novità è già in libreria, nei desideri o tra gli scartati?
+  const giaInLibreria = (x, tutti = conScartati()) => tutti.some(b => stessoLibro(b, x)); // anche con il titolo in due lingue (v85)
   const novitaVisibili = n => {
+    const tutti = conScartati();
     const oggi = today(), fut = x => String(x.uscita || "") > oggi; // prima le future (dalla più vicina), poi le recenti (dalla più recente)
-    const uscite = n.uscite.filter(x => x && x.title && !giaInLibreria(x))
+    const uscite = n.uscite.filter(x => x && x.title && !giaInLibreria(x, tutti))
       .sort((a, b) => fut(a) !== fut(b) ? (fut(a) ? -1 : 1) : fut(a) ? String(a.uscita).localeCompare(String(b.uscita)) : String(b.uscita).localeCompare(String(a.uscita)));
-    const proposte = n.proposte.filter(x => x && x.title && !giaInLibreria(x));
-    for (const x of n.riserva) if (proposte.length < 12 && x && x.title && !giaInLibreria(x) && !proposte.some(y => y.id === x.id)) proposte.push(x); // v109: posti liberi dalla riserva
-    const originali = n.originali.filter(x => x && x.title && !giaInLibreria(x) && !uscite.some(u => stessoLibro(u, x))).sort((a, b) => String(a.uscita).localeCompare(String(b.uscita)));
+    const proposte = n.proposte.filter(x => x && x.title && !giaInLibreria(x, tutti));
+    for (const x of n.riserva) if (proposte.length < 12 && x && x.title && !giaInLibreria(x, tutti) && !proposte.some(y => y.id === x.id)) proposte.push(x); // v109: posti liberi dalla riserva
+    const originali = n.originali.filter(x => x && x.title && !giaInLibreria(x, tutti) && !uscite.some(u => stessoLibro(u, x))).sort((a, b) => String(a.uscita).localeCompare(String(b.uscita)));
     const info = leggiInfo(), ci = l => l.map(x => conInfo(x, info));
     return { uscite: ci(uscite), proposte: ci(proposte), originali: ci(originali) };
   };
@@ -793,42 +828,43 @@
   }
   const migliaia = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "."); // «1.350» anche con 4 cifre
   const votoTxt = v => v ? `★ ${Number(v.media).toFixed(1).replace(".", ",")} · ${migliaia(v.voti)} voti (${esc(v.fonte)})` : "";
-  const wishBtn = x => `<button class="btn" type="button" data-wish="${esc(x.id)}" aria-label="Metti «${esc(x.title)}» nella lista dei desideri">Lista dei desideri</button>`;
+  const azioni = x => `<div class="nov-az"><button class="btn" type="button" data-wish="${esc(x.id)}" aria-label="Metti «${esc(x.title)}» nella lista dei desideri">Lista dei desideri</button><button class="btn ghost nov-no" type="button" data-no="${esc(x.id)}" aria-label="Non mi interessa: «${esc(x.title)}»">Non mi interessa</button></div>`;
   function renderNovita() {
     const n = leggiNovita(), v = novitaVisibili(n), oggi = today();
     const votati = state.books.filter(b => b.status === "letto" && Number(b.rating) > 0).length;
     // «Dalla tua libreria» (v109): i seguiti delle serie; la pila dei Da leggere solo se la sezione sarebbe vuota.
-    const dl = dallaLibreria(state.books, LINGUA), info = leggiInfo();
+    const dl = dallaLibreria(conScartati(), LINGUA), info = leggiInfo();
     const cover = x => coverHTML({ id: x.id, title: x.title, author: x.author, cover: x.cover }, 200);
     // Copertina e titolo aprono la scheda di dettaglio (v87)
     const apre = (x, inner, cls = "nov-open") => `<button class="${cls}" type="button" data-nov="${esc(x.id)}" aria-label="Dettagli di «${esc(x.title)}»">${inner}</button>`;
     const tit = x => apre(x, esc(x.title), "nov-tit");
-    const card = x => `<article class="nov-card"${x.gruppo ? ` data-gruppo="${esc(x.gruppo)}"` : ""}>${apre(x, cover(x))}<b>${tit(x)}</b><span>${esc(x.author)}</span>${x.voto ? `<span class="nov-voto">${votoTxt(x.voto)}</span>` : ""}${x.perche ? `<i class="nov-why">${esc(x.perche)}</i>` : ""}${wishBtn(x)}</article>`;
+    const card = x => `<article class="nov-card"${x.gruppo ? ` data-gruppo="${esc(x.gruppo)}"` : ""}>${apre(x, cover(x))}<b>${tit(x)}</b><span>${esc(x.author)}</span>${x.voto ? `<span class="nov-voto">${votoTxt(x.voto)}</span>` : ""}${x.perche ? `<i class="nov-why">${esc(x.perche)}</i>` : ""}${azioni(x)}</article>`;
     const daLibreria = vuota => {
       const seg = dl.seguiti.filter(x => !v.proposte.concat(v.uscite).some(y => stessoLibro(y, x))).map(x => card(conInfo(x, info)));
       const pila = vuota ? dl.pila.map(({ book: b, perche }) => `<article class="nov-card"><button class="nov-open" type="button" data-libro="${esc(b.id)}" aria-label="Apri «${esc(b.title)}»">${coverHTML(b, 200)}</button><b><button class="nov-tit" type="button" data-libro="${esc(b.id)}">${esc(b.title)}</button></b><span>${esc(b.author || "")}</span><i class="nov-why">${esc(perche)}</i></article>`) : [];
       const tutte = seg.concat(pila);
       return tutte.length ? `<section class="nov-lib"><h3>Dalla tua libreria</h3><div class="nov-grid">${tutte.join("")}</div></section>` : "";
     };
-    const msg = t => `<section class="nov"><h2 class="nov-h">Novità per te</h2><p class="hint">${t}</p>${daLibreria(true)}</section>`;
+    const sc = scartati(), scarti = sc.length ? `<details class="nov-scarti"${novita.scartiAperti ? " open" : ""}><summary>Libri scartati (${sc.length})</summary><p class="hint">Non te li propongo più. Se li rimetti, possono tornare tra le novità.</p><ul>${sc.map(s => `<li><div class="nov-t"><b>${esc(s.title)}</b><span>${esc(s.author)}</span></div><button class="btn" type="button" data-rimetti="${esc(s.k)}" aria-label="Rimetti «${esc(s.title)}»">Rimetti</button></li>`).join("")}</ul></details>` : "";
+    const msg = t => `<section class="nov"><h2 class="nov-h">Novità per te</h2><p class="hint">${t}</p>${daLibreria(true)}${scarti}</section>`;
     if (votati < 3) return msg("Dai qualche voto ai libri che hai letto: le proposte partono da lì.");
     if (!n.ultimoGiro) return msg(novita.busy ? "Sto cercando le novità per te…" : "Le novità arrivano quando sei online: le cerco una volta a settimana.");
     const giorni = Math.max(0, Math.ceil((n.ultimoGiro + NOV_GIORNI * 864e5 - Date.now()) / 864e5));
     const quando = x => x.uscita ? (x.uscita > oggi ? "esce il " : "uscito il ") + dataBreve(x.uscita, oggi) : "";
     const mini0 = x => x.cover ? cover(x) : `<div class="cover nov-nocover" style="background:${colorOf(x)}" aria-hidden="true"></div>`; // 56 px: niente scritte
     const mini = x => apre(x, mini0(x));
-    const uscite = v.uscite.length ? `<h3>Uscite dei tuoi autori</h3><ul class="nov-out">${v.uscite.map(x => `<li>${mini(x)}<div class="nov-t"><b>${tit(x)}</b><span>${esc(x.author)}</span><span class="nov-when">${quando(x)}</span>${x.voto ? `<span class="nov-voto">${votoTxt(x.voto)}</span>` : ""}</div>${wishBtn(x)}</li>`).join("")}</ul>` : "";
+    const uscite = v.uscite.length ? `<h3>Uscite dei tuoi autori</h3><ul class="nov-out">${v.uscite.map(x => `<li>${mini(x)}<div class="nov-t"><b>${tit(x)}</b><span>${esc(x.author)}</span><span class="nov-when">${quando(x)}</span>${x.voto ? `<span class="nov-voto">${votoTxt(x.voto)}</span>` : ""}</div>${azioni(x)}</li>`).join("")}</ul>` : "";
     const GRUPPI = [["autori", "Dai tuoi autori"], ["generi", "Dai tuoi generi"], ["scoperta", "Da scoprire"]];
     const grp = GRUPPI.map(([g, t]) => [t, v.proposte.filter(x => x.gruppo === g)]).filter(([, l]) => l.length);
     const senza = v.proposte.filter(x => !GRUPPI.some(([g]) => g === x.gruppo)); // memorie della v84, senza gruppo
     const proposte = v.proposte.length ? `<h3>Proposte per te</h3>${grp.map(([t, l]) => `<h4>${t}</h4><div class="nov-grid">${l.map(card).join("")}</div>`).join("")}${senza.length ? `<div class="nov-grid">${senza.map(card).join("")}</div>` : ""}` : "";
-    const originali = v.originali.length ? `<section class="nov-orig"><h3>In lingua originale</h3><p class="hint">Non ancora uscite in italiano.</p><ul class="nov-out">${v.originali.map(x => `<li>${mini(x)}<div class="nov-t"><b>${tit(x)}</b><span>${esc(x.author)}</span><span class="nov-when">${quando(x)}</span></div>${wishBtn(x)}</li>`).join("")}</ul></section>` : "";
+    const originali = v.originali.length ? `<section class="nov-orig"><h3>In lingua originale</h3><p class="hint">Non ancora uscite in italiano.</p><ul class="nov-out">${v.originali.map(x => `<li>${mini(x)}<div class="nov-t"><b>${tit(x)}</b><span>${esc(x.author)}</span><span class="nov-when">${quando(x)}</span></div>${azioni(x)}</li>`).join("")}</ul></section>` : "";
     const libreria = daLibreria(!uscite && !proposte && !originali);
     const nulla = !uscite && !proposte && !originali && !libreria ? `<p class="hint">Per questa settimana niente di nuovo: riprovo tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}.</p>` : "";
     const fonte = n.googleGiu ? `<p class="hint nov-fonte">Questa settimana Google Books non ha risposto: le proposte sono meno del solito.</p>` : "";
     const dAgg = new Date(n.ultimoGiro), dataAgg = `${dAgg.getDate()} ${MONTHS[dAgg.getMonth()]}`;
     const agg = novita.busy || (n.motore < NOV_MOTORE && navigator.onLine) ? `<p class="hint nov-agg" role="status">Aggiorno le novità…</p>` : "";
-    return `<section class="nov"><h2 class="nov-h">Novità per te</h2>${agg}${fonte}${uscite}${proposte}${libreria}${originali}${nulla}<p class="hint nov-foot">Aggiornate il ${dataAgg} · ${giorni ? `le prossime tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}` : "le prossime alla prossima apertura"}</p></section>`;
+    return `<section class="nov"><h2 class="nov-h">Novità per te</h2>${agg}${fonte}${uscite}${proposte}${libreria}${originali}${nulla}<p class="hint nov-foot">Aggiornate il ${dataAgg} · ${giorni ? `le prossime tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}` : "le prossime alla prossima apertura"}</p>${scarti}</section>`;
   }
   // Pop-up all'apertura (v84): uscite non viste di autori che hai letto, una volta per libro; mai sopra un'altra scheda.
   function mostraPopupNovita() {
@@ -860,8 +896,9 @@
       ${x.perche ? `<p class="nov-why">${esc(x.perche)}</p>` : ""}
       ${x.synopsis ? `<section><h3>Trama</h3><p class="synopsis">${esc(x.synopsis)}</p></section>` : ""}
       ${x.isbn ? `<p class="hint">ISBN ${esc(x.isbn)}</p>` : ""}
-      <div class="actions"><button class="btn primary" type="button" data-det="wish">Lista dei desideri</button><button class="btn ghost" type="button" data-det="chiudi">Chiudi</button></div></div>`);
+      <div class="actions"><button class="btn primary" type="button" data-det="wish">Lista dei desideri</button><button class="btn" type="button" data-det="no">Non mi interessa</button><button class="btn ghost" type="button" data-det="chiudi">Chiudi</button></div></div>`);
     $('[data-det="wish"]', sheet).onclick = () => { closeSheet(); aggiungiDesiderio(x.id); };
+    $('[data-det="no"]', sheet).onclick = () => { closeSheet(); scartaNovita(x.id); };
     $('[data-det="chiudi"]', sheet).onclick = () => closeSheet();
   }
   // «Lista dei desideri» da una novità: il libro entra completo e sparisce dalla sezione; «Annulla» lo toglie.
@@ -2122,6 +2159,9 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   function wireMain(root) {
     root.querySelectorAll("[data-wish]").forEach(btn => btn.onclick = () => aggiungiDesiderio(btn.dataset.wish)); // novità (v84)
+    root.querySelectorAll("[data-no]").forEach(btn => btn.onclick = () => scartaNovita(btn.dataset.no)); // v114
+    root.querySelectorAll("[data-rimetti]").forEach(btn => btn.onclick = () => { rimettiNovita(btn.dataset.rimetti); const s = $(".nov-scarti summary"); if (s) s.focus({ preventScroll: true }); toast("Può tornare tra le novità"); });
+    const scartiBox = root.querySelector(".nov-scarti"); if (scartiBox) scartiBox.ontoggle = () => { novita.scartiAperti = scartiBox.open; };
     root.querySelectorAll("[data-nov]").forEach(btn => btn.onclick = () => apriDettaglioNovita(btn.dataset.nov)); // dettaglio (v87)
     root.querySelectorAll("[data-libro]").forEach(btn => btn.onclick = () => { const b = state.books.find(x => x.id === btn.dataset.libro); if (b) openBook(b); }); // «Dalla tua libreria» (v109)
     root.querySelectorAll("[data-story]").forEach(btn => btn.onclick = () => openStory(Number(btn.dataset.story)));
@@ -3178,6 +3218,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     stato(s) { mostraSync(s); }, // v102: "salvato" | "attesa"
     goals: () => ({ goals: getSet().goals || {}, updated: getSet().goalsAt || 0 }),
     setGoals(goals, updated) { try { localStorage.setItem(SET_KEY, JSON.stringify({ ...getSet(), goals, goalsAt: updated })); } catch {} },
+    scartati: leggiScartati, // v114
+    unisciScartati(la) { // dal cloud; restituisce le voci che al cloud mancano
+      const u = unisciScartati(leggiScartati(), la);
+      if (u.cambiato) { scriviScartati(u.tutti); aggiornaPallinoNovita(); if (state.view === "novita" && !sheetOpen()) render(); }
+      return u.manda;
+    },
     info(text) { const el = $("#sy-info"); if (el) el.textContent = text; },
     askMerge,
     sito: SITO, // v90: sul sito Firebase la pagina di accesso è dello stesso sito
@@ -3295,11 +3341,11 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     fermaLavori(); novita.busy = novita.completa = false; novita.provati.clear(); // i lavori in sottofondo dell'account che esce (Novità, copertine) non scrivono più
     if (soloAccount) { try { localStorage.removeItem(CLOUD_KEY); localStorage.removeItem(NOME_KEY); } catch {} mostraNome(); cloud.email = ""; if (PORTA) mostraPorta("accesso"); else render(); return; }
     try {
-      for (const k of Object.keys(localStorage)) if (k === LS_KEY || k.startsWith("libreria-spine-") || [TOMB_KEY, CLOUD_KEY, NOV_KEY, NOV_INFO, NOME_KEY, SUGG_KEY].includes(k)) localStorage.removeItem(k);
+      for (const k of Object.keys(localStorage)) if (k === LS_KEY || k.startsWith("libreria-spine-") || [TOMB_KEY, CLOUD_KEY, NOV_KEY, NOV_INFO, SCARTI_KEY, NOME_KEY, SUGG_KEY].includes(k)) localStorage.removeItem(k);
     } catch {}
     try { indexedDB.deleteDatabase("libreria-copie"); } catch {} // le copie di «Annulla» contengono i libri di questo account
     try { const s = getSet(); delete s.goals; delete s.goalsAt; delete s.lastBackup; localStorage.setItem(SET_KEY, JSON.stringify(s)); } catch {} // l'obiettivo è dell'account (va nel cloud): non deve passare al prossimo
-    state.books = []; fotoPerse.clear(); novitaMem = null; cloud.email = ""; mostraNome();
+    state.books = []; fotoPerse.clear(); novitaMem = scartiMem = null; novita.scartiAperti = false; cloud.email = ""; mostraNome();
     if (PORTA) mostraPorta("accesso"); else render();
   }
   // «Come ti chiami?» (v95): al primo ingresso senza nome (link via email) e da Altro → Account → «Il tuo nome».

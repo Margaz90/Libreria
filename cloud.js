@@ -30,6 +30,7 @@
   const books = () => db.collection(`users/${user.uid}/books`);
   const spines = () => db.collection(`users/${user.uid}/spines`);
   const goalsDoc = () => db.doc(`users/${user.uid}/meta/goals`);
+  const scartatiDoc = () => db.doc(`users/${user.uid}/meta/scartati`); // libri scartati dalle Novità (v114)
   const fromDoc = ({ hasSpine, deleted, ...rest }) => rest;
   const toDoc = ({ id, spine, ...rest }) => plain({ ...rest, hasSpine: !!spine, deleted: false });
   const why = e => (e && (e.code || e.message)) || "errore";
@@ -111,6 +112,15 @@
     else if (lu && (!r || lu > r.updated)) await goalsDoc().set({ goals: l.goals, updated: lu });
   }
 
+  // Libri scartati dalle Novità (v114): si scrivono solo le voci cambiate (merge), così un dispositivo rimasto indietro non cancella
+  // quelle degli altri. La scrittura non si aspetta: senza rete resta in coda e fermerebbe la sincronizzazione dei libri.
+  const mandaScartati = libri => { if (Object.keys(libri).length) scartatiDoc().set({ libri }, { merge: true }).catch(() => {}); };
+  const leggiScartati = d => (d.exists && d.data().libri) || {};
+  async function syncScartati() {
+    const g = gen, snap = await scartatiDoc().get();
+    if (g === gen && !fermo) mandaScartati(H.unisciScartati(leggiScartati(snap)));
+  }
+
   // Confronta tutto il cloud con il dispositivo e applica la scelta: "merge" (vince il più recente), "cloud" o "device".
   async function reconcile(choice = "merge", snap = null) {
     const g = gen;
@@ -154,6 +164,7 @@
     H.refresh();
     await flush();
     await syncGoals();
+    await syncScartati().catch(() => {}); // non ferma i libri: si riprova al prossimo avvio
   }
 
   // Ascolto il cloud: le modifiche fatte su altri dispositivi arrivano qui, anche a app aperta.
@@ -191,13 +202,15 @@
       Promise.all(jobs).then(() => { if (list.length) H.refreshChanged(list); }).catch(e => H.error("Sincronizzazione non riuscita: " + perche(e) + "."));
     }, e => H.error("Sincronizzazione non riuscita: " + perche(e) + "."));
     if (goalsUnsub) goalsUnsub();
-    goalsUnsub = goalsDoc().onSnapshot(d => {
+    const viaObiettivo = goalsDoc().onSnapshot(d => {
       if (!d.exists) return;
       const r = d.data(), l = H.goals();
       if (r.updated > l.updated) { H.setGoals(r.goals || {}, r.updated); H.tally(); }
     });
+    const viaScartati = scartatiDoc().onSnapshot(d => { H.unisciScartati(leggiScartati(d)); }, () => {});
+    goalsUnsub = () => { viaObiettivo(); viaScartati(); };
   }
-  let goalsUnsub = null;
+  let goalsUnsub = null; // obiettivo e scartati
 
   // Su invito (v94): prima di toccare i libri controllo che l'account sia ammesso (amministratore o invitato).
   // Le regole di Firestore lo impongono comunque; qui serve a mostrare la schermata giusta e a non provare a sincronizzare.
@@ -340,7 +353,7 @@
       if (!(await recente())) { riprendi(); throw { code: "rientra" }; }
       const refs = [];
       snap.docs.forEach(d => refs.push(books().doc(d.id), spines().doc(d.id))); // le foto per id: niente download
-      refs.push(goalsDoc(), profiloDoc(u.uid));
+      refs.push(goalsDoc(), scartatiDoc(), profiloDoc(u.uid));
       for (let i = 0; i < refs.length; i += 400) { const b = db.batch(); refs.slice(i, i + 400).forEach(r => b.delete(r)); await b.commit(); }
       try { await db.doc(`invitati/${String(u.email || "").toLowerCase()}`).delete(); } catch {}
       ck.ammesso = false; saveCk(); // da qui il cloud non risponde più: se l'account non si elimina, si finisce dalla schermata «non invitato»
@@ -362,6 +375,7 @@
     invitati() { return db.collection("invitati").get().then(s => s.docs.map(d => d.id).sort()); },
     invita(email) { return db.doc(`invitati/${String(email).trim().toLowerCase()}`).set({ aggiunto: Date.now(), da: user ? user.uid : "" }); },
     togliInvito(email) { return db.doc(`invitati/${String(email).trim().toLowerCase()}`).delete(); },
+    scartati(k) { const s = H.scartati()[k]; if (user && !fermo && s) mandaScartati({ [k]: s }); },
     goals() { if (user && !fermo) goalsDoc().set(H.goals()).catch(e => H.error("Obiettivo non inviato: " + perche(e) + "."));
     },
     reconnect() {
