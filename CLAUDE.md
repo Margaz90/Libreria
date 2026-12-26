@@ -36,7 +36,7 @@ Il dettaglio completo (id, classi, casi limite, versioni, spec) è in [docs/funz
 - **Altro**: menu rapido con pressione prolungata (Elimina in due tocchi), anteprima al passaggio del mouse, scorciatoie `/`, `N`, `1`/`2`, `refreshChanged` per le modifiche dal cloud, `prefers-reduced-motion`.
 
 ## Regole di lavoro
-- Ogni modifica a file dell'app: incrementa `VERSION` in `sw.js` (ora v114.2 nell'anteprima), così sull'iPhone compare "Nuova versione disponibile → Aggiorna".
+- Ogni modifica a file dell'app: incrementa `VERSION` in `sw.js` (ora v114), così sull'iPhone compare "Nuova versione disponibile → Aggiorna".
 - Prestazioni: i file dell'app arrivano dalla copia del service worker (v93, `copiaPrima`; versione nuova scaricata intera con `cache: "reload"` e mostrata con «Aggiorna»; controllo degli aggiornamenti anche tornando nell'app, ogni 5 minuti al massimo); niente `render()` completo per cambi che non spostano il libro (usa `patchBook`), salvataggi con `schedulePersist`, miniature con `thumb()`. Verificato su iPhone simulato (CPU 4x più lenta).
 - Prima di pubblicare lancia `node test/run.mjs` (vedi "Strumenti per Claude Code"): controlla 390x844 e 1366x860, più i telefoni stretti 320x568 e 360x780 (anche Android), chiaro e scuro, nessun errore in console, niente scorrimento orizzontale. Per modifiche grafiche guarda anche gli screenshot.
 - Diego vuole un'app leggera: valuta il peso di ogni aggiunta. Confronti con pro e contro sempre in tabella.
