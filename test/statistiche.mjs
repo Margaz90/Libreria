@@ -151,6 +151,8 @@ async function statsPage(browser, books, day = '2026-10-25T12:00:00', opts = {})
   await load(p, books);
   await p.locator('[data-view="stats"]:visible').first().click();
   await p.waitForSelector('#main .stats');
+  // Fine dell'animazione di apertura: mentre la pagina si muove il browser arrotonda le misure (43,99998 invece di 44).
+  await p.evaluate(() => Promise.allSettled(document.querySelector('#main').getAnimations().map(a => a.finished)));
   return p;
 }
 // Confronto con la larghezza impostata: sul telefono simulato Chromium allarga innerWidth quando la pagina deborda.
