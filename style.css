@@ -941,3 +941,13 @@ body.in-porta > :not(#porta):not(.toast):not(.update-bar) { display: none !impor
 
 /* v107: nel menu rapido «Elimina» sta da solo, staccato dagli altri pulsanti */
 .quick .q-del-row { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--rule); }
+/* Guida «Aggiungi alla Home» (v116), solo per l'app installata dal browser */
+.guida-home { margin: 0 0 16px; padding: 14px 16px 4px; border: 1px solid var(--rule); border-radius: 12px; font-size: 15px; line-height: 1.45; }
+.guida-home p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.guida-home summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; cursor: pointer; list-style: none; }
+.guida-home summary::-webkit-details-marker { display: none; }
+.guida-home summary::after { content: ""; width: 6px; height: 6px; margin-left: 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.guida-home [open] summary::after { transform: rotate(45deg); }
+.guida-home ol, .guida-passi ol { margin: 0 0 10px; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+.guida-home li + li, .guida-passi li + li { margin-top: 6px; }
+.guida-home .installa, .guida-passi .installa { min-height: 44px; margin: 0 0 12px; }

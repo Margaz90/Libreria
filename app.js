@@ -3331,6 +3331,38 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   // Porta d'ingresso (v94): sui siti dell'app si entra solo con l'accesso, e solo se invitati da Diego (o se è Diego).
   // Nei test si sceglie con window.libreriaPorta; su localhost resta spenta, così le altre prove non cambiano.
   const PORTA = typeof window.libreriaPorta === "boolean" ? window.libreriaPorta : SITO !== "altro"; // nei test: vero o falso a scelta
+  // <solo-pwa> Guida «Aggiungi alla Home» (v116): serve solo finché MyLibrary si installa dal browser. In un'app vera non compare da sola:
+  // le pagine mostrate dentro un'app non hanno i segni di un browser. Per toglierla: questo blocco, le due chiamate a guidaHomeHTML e .guida-home in style.css.
+  const guidaHome = (() => { // "ios" | "android": browser da cui si installa · "ios-home": app già sulla Home · "": niente da dire
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); // iPadOS si presenta come un Mac
+    if (navigator.standalone === true) return ios ? "ios-home" : "";
+    if (matchMedia("(display-mode: standalone)").matches || SITO === "vecchio") return "";
+    return ios ? (/Safari\//.test(ua) ? "ios" : "") : /Android/.test(ua) && !/; wv\)/.test(ua) ? "android" : "";
+  })();
+  let installa = null; // la richiesta di installazione che Chrome su Android mette da parte per noi
+  const aggiornaInstalla = fatto => document.querySelectorAll(".guida-home, .guida-passi").forEach(g => {
+    const b = $(".installa", g), st = $(".installata", g);
+    if (b) b.hidden = !installa;
+    if (st && fatto) st.textContent = "Fatto: apri MyLibrary dalla Home.";
+  });
+  if (guidaHome === "android") {
+    addEventListener("beforeinstallprompt", e => { e.preventDefault(); installa = e; aggiornaInstalla(); });
+    addEventListener("appinstalled", () => { installa = null; aggiornaInstalla(true); });
+    document.addEventListener("click", e => {
+      if (!e.target.closest(".installa") || !installa) return;
+      const x = installa; installa = null; aggiornaInstalla(); x.prompt(); // vale una volta sola
+    });
+  }
+  const passiHome = () => guidaHome === "ios"
+    ? `<ol><li>Tocca <b>Condividi</b>. Se non lo vedi, tocca prima il pulsante <b>Altro</b> (i tre puntini).</li><li>Scegli <b>Aggiungi alla schermata Home</b>.</li><li>Lascia acceso <b>Apri come app web</b> e tocca <b>Aggiungi</b>.</li><li>Apri MyLibrary dalla Home ed <b>entra lì</b>.</li></ol>`
+    : `<button class="btn installa" type="button"${installa ? "" : " hidden"}>Installa MyLibrary</button>
+      <ol><li>Apri il menu del browser (i tre puntini).</li><li>Scegli <b>Aggiungi alla schermata Home</b> o <b>Installa</b>, e conferma.</li><li>Apri MyLibrary dalla Home.</li></ol><p class="installata" role="status"></p>`;
+  function guidaHomeHTML(dove) {
+    const installabile = guidaHome === "ios" || guidaHome === "android";
+    if (dove === "porta") return installabile ? `<div class="guida-home"><b>Prima mettila sulla Home</b><p>Si apre come un'app${guidaHome === "ios" ? ", e così entri una volta sola" : ""}.</p><details><summary>Mostrami come</summary>${passiHome()}</details></div>` : "";
+    return guidaHome ? `<h3>MyLibrary sulla Home</h3>${installabile ? `<div class="guida-passi">${passiHome()}</div>` : ""}${guidaHome === "android" ? "" : `<p>Se togli MyLibrary dalla Home, i libri spariscono da questo telefono. Tornano quando rientri con lo stesso account: prima controlla che la nuvola in alto dica che è tutto salvato.</p>`}` : "";
+  }
+  // </solo-pwa>
   function mostraPorta(tipo, email = cloudInfo().email || "") {
     if (sheetOpen()) closeSheet();
     let el = $("#porta");
@@ -3345,7 +3377,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <div class="status-line" id="porta-st" aria-live="polite"></div></div>`
       : `<div class="porta-box"><h1>My<span class="rib" aria-hidden="true"></span>Library</h1>
         <p class="hint">Questa libreria è su invito: entra con il tuo account.</p>
-        ${accessoHTML()}
+        ${guidaHomeHTML("porta")}${accessoHTML()}
         <p class="hint porta-privacy"><a href="privacy.html">Cosa salva l'app e dove (privacy)</a></p></div>`;
     if (tipo === "invito") { // v95: un'eliminazione a metà si finisce da qui (il cloud non risponde più, resta solo l'account)
       const pe = $("#porta-elimina", el);
@@ -3760,6 +3792,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <p>Tocca <b>+</b> e cerca per titolo, autore o ISBN, oppure inquadra il codice a barre con «Codice». Se non lo trovi, «Inserisci a mano». Una lista intera la carichi da Altro → Carica da un file (Excel, CSV di Goodreads o backup).</p>
         <h3>Sincronizzazione</h3>
         <p>Da collegato, ogni modifica va nel cloud e arriva sugli altri dispositivi. Il simbolo della nuvola in alto ti dice se è tutto salvato, se ci sono modifiche in attesa o se sei senza rete: toccandolo apri l'Account.</p>
+        ${guidaHomeHTML("aiuto")}
         <h3>Se qualcosa va storto</h3>
         <p>Prima di caricare o completare molti libri l'app salva una copia: la ritrovi in Altro → Annulla una modifica. Ogni tanto fai anche un backup da Altro → Backup.</p>
         <h3>Scorciatoie dal computer</h3>
