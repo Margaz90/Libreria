@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ok, ROOT, libri108 } from './lib.mjs';
 import { creaXlsx, creaZip } from './xlsx.mjs';
 
-const EXPORTS = ['spiega', 'fontiGiu', 'STATUS_ONE', 'FIELDS', 'volNo', 'seriesKey', 'today', 'clean', 'lettura', 'tidy', 'unisciLibro', 'unisciScartati', 'norm', 'isbn13From10', 'isbn10From13', 'wdIsbn', 'parseIsbn',
+const EXPORTS = ['spiega', 'fontiGiu', 'limiteGoogle', 'ripartenzaGoogle', 'limiteTesto', 'STATUS_ONE', 'FIELDS', 'volNo', 'seriesKey', 'today', 'clean', 'lettura', 'tidy', 'unisciLibro', 'unisciScartati', 'norm', 'isbn13From10', 'isbn10From13', 'wdIsbn', 'parseIsbn',
   'computeStats', 'statDim', 'ysRows', 'MONTHS', 'num', 'nextInSeries', 'nextBooks', 'titleCore', 'sameTitle', 'isoOk', 'longDate', 'dayDiff', 'addDays', 'periodText', 'readingPace', 'paceText', 'linguaTesto', 'linguaDi', 'tramaMigliore', 'linguaEdizione', 'primaNellaLingua', 'gustiDi', 'idNovita', 'votoMostrato', 'novitaDa', 'dallaLibreria', 'pareItaliano', 'perche', 'pulisciViste', 'stessoLibro', 'riedizione', 'linguaNov', 'sitoDi', 'decodificaTesto', 'parseCSV', 'libriDaTabella', 'ESEMPI_MODELLO', 'leggiZip', 'righeXlsx'];
 
 export function caricaRegole() {
@@ -140,6 +140,15 @@ export default async function run() {
   ok('spiega: codici d\'errore in italiano semplice, il codice solo se sconosciuto', casiErr.every(([e, re]) => re.test(R.spiega(e)) && !/auth\//.test(R.spiega(e).replace(/codice: .*/, ''))), j(casiErr.map(([e]) => R.spiega(e))));
   ok('fontiGiu: nomi delle fonti, niente codici', R.fontiGiu(['google-503', 'apple-timeout', 'google-rete']) === 'Google Books e Apple Books non rispondono in questo momento' && R.fontiGiu(['openlibrary-rete']) === 'Open Library non risponde in questo momento'
     && R.fontiGiu(['google-503', 'apple-rete', 'openlibrary-500']) === 'Google Books, Apple Books e Open Library non rispondono in questo momento' && R.fontiGiu([]) === '' && R.fontiGiu([undefined]) === '' && R.fontiGiu(['boh']) === 'alcune fonti non rispondono', R.fontiGiu(['google-503', 'apple-timeout']));
+  { // ---- v115: limite di Google Books ----
+    const q = x => `Quota exceeded for quota metric 'Queries' and limit 'Queries per ${x}' of service 'books.googleapis.com'`;
+    ok('limiteGoogle: giorno, minuto, sconosciuto', R.limiteGoogle(q('day')) === 'giorno' && R.limiteGoogle(q('minute')) === 'minuto' && R.limiteGoogle(q('minute per user')) === 'minuto' && R.limiteGoogle('Quota exceeded') === '' && R.limiteGoogle(undefined) === '');
+    const rip = s => new Date(R.ripartenzaGoogle(Date.parse(s))).toISOString();
+    ok('ripartenzaGoogle: mezzanotte della California, anche nei cambi dell\'ora', rip('2026-12-29T15:00:00Z') === '2026-12-30T08:00:00.000Z' && rip('2026-12-30T07:59:00Z') === '2026-12-30T08:00:00.000Z' && rip('2026-12-30T08:00:00Z') === '2026-12-31T08:00:00.000Z'
+      && rip('2026-07-10T15:00:00Z') === '2026-07-11T07:00:00.000Z' && rip('2027-03-14T08:30:00Z') === '2027-03-15T07:00:00.000Z' && rip('2026-11-01T07:30:00Z') === '2026-11-02T08:00:00.000Z', rip('2027-03-14T08:30:00Z'));
+    const f = R.fontiGiu(['google-giorno', 'apple-rete']);
+    ok('fontiGiu: il limite del giorno a parte, le altre fonti come prima', f === R.limiteTesto() + '; Apple Books non risponde in questo momento' && R.fontiGiu(['google-giorno']) === R.limiteTesto(), f);
+  }
   ok('spiega: un messaggio lungo sconosciuto non diventa un muro di testo', R.spiega({ message: 'x'.repeat(500) }).length < 140);
 
   // ---- Regole della lettura: invarianti su 2000 libri e passaggi generati a caso ----

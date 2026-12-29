@@ -105,8 +105,21 @@
   };
   // v102: le fonti dei libri che non hanno risposto, con il loro nome («google-503» → «Google Books non risponde»).
   const FONTI_NOMI = { google: "Google Books", apple: "Apple Books", openlibrary: "Open Library", wikidata: "Wikidata" };
+  // v115: il limite giornaliero della chiave di Google Books («google-giorno») si dice a parte, con l'ora in cui riparte.
+  const limiteGoogle = msg => /per day/i.test(msg || "") ? "giorno" : /per minute/i.test(msg || "") ? "minuto" : "";
+  const ORA_CALIFORNIA = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" });
+  const ripartenzaGoogle = (ora = Date.now()) => { // la quota riparte a mezzanotte in California (di solito le 9:00 in Italia)
+    let t = Math.floor(ora / 36e5) * 36e5 + 36e5;
+    while (Number(ORA_CALIFORNIA.format(t)) !== 0) t += 36e5;
+    return t;
+  };
+  const limiteTesto = (ora = Date.now()) => {
+    const d = new Date(ripartenzaGoogle(ora));
+    return `Google Books ha raggiunto il limite giornaliero di ricerche e riparte ${d.getDate() === new Date(ora).getDate() ? "oggi" : "domani"} alle ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
   const fontiGiu = errs => {
-    const codici = (errs || []).filter(Boolean).map(String);
+    const tutti = (errs || []).filter(Boolean).map(String), codici = tutti.filter(c => c !== "google-giorno");
+    if (codici.length < tutti.length) return [limiteTesto(), fontiGiu(codici)].filter(Boolean).join("; ");
     if (!codici.length) return "";
     const nomi = [...new Set(codici.map(c => FONTI_NOMI[c.split("-")[0]]).filter(Boolean))];
     if (!nomi.length) return "alcune fonti non rispondono";
@@ -641,8 +654,8 @@
     enrich.busy = false;
     if (line) line.hidden = true;
     schedulePersist(); if (ser) render(); else renderTally();
-    const err = Object.entries(errors).map(([k, n]) => `${k} ×${n}`).join(", ");
-    toast(`Informazioni aggiornate per ${fixed} libri su ${ids.length}.` + (missed ? ` Non trovati: ${missed}${err ? " (" + err + ")" : ""}.` : "") + (wdMiss ? ` Serie non cercate per ${wdMiss} ${wdMiss === 1 ? "libro" : "libri"}: Wikidata non risponde.` : ""));
+    const err = contaErrori(errors);
+    toast(`Informazioni aggiornate per ${fixed} libri su ${ids.length}.` + (missed ? ` Non trovati: ${missed}${err ? " (" + err + ")" : ""}.` : "") + (wdMiss ? ` Serie non cercate per ${wdMiss} ${wdMiss === 1 ? "libro" : "libri"}: Wikidata non risponde.` : "") + notaLimite());
   }
 
   // «Cerca le serie»: un libro alla volta; un errore di Wikidata si conta e il giro prosegue.
@@ -686,7 +699,7 @@
     const obj = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
     return { ultimoGiro: Number(n && n.ultimoGiro) || 0, proposte: Array.isArray(n && n.proposte) ? n.proposte : [], uscite: Array.isArray(n && n.uscite) ? n.uscite : [],
       originali: Array.isArray(n && n.originali) ? n.originali : [], // v85 (assente nelle memorie della v84)
-      riserva: Array.isArray(n && n.riserva) ? n.riserva : [], googleGiu: !!(n && n.googleGiu), // v109
+      riserva: Array.isArray(n && n.riserva) ? n.riserva : [], googleGiu: !!(n && n.googleGiu), googleLimite: !!(n && n.googleLimite), // v109, v115
       viste: obj(n && n.viste), mostrate: obj(n && n.mostrate), aperta: Number(n && n.aperta) || 0, motore: Number(n && n.motore) || 0 };
   }
   // Memoria piena (le foto dei dorsi occupano spazio): si riprova più leggeri, e almeno si ricorda il giro e cosa è stato mostrato,
@@ -752,8 +765,8 @@
     novita.busy = true; novita.fatte = 0; novita.totale = 2 * (gusti.autori.length + gusti.generi.length);
     if (line) { line.hidden = false; line.textContent = "Cerco novità per te…"; }
     if (state.view === "novita" && !sheetOpen()) render(); // v114: si vede subito che la ricerca è in corso
-    const ris = []; let risposte = 0, google = 0, googleOk = 0;
-    const prova = async (run, extra = {}, g = false) => { google += g; try { (await run()).forEach(x => ris.push({ ...x, ...extra })); risposte++; googleOk += g; } catch {} if (gen !== dataGen) return; novita.fatte++; const el = $(".nov-conto"); if (el) el.textContent = contoNovita(); await pausa(); };
+    const ris = []; let risposte = 0, google = 0, googleOk = 0, limite = false; // limite: quello del giorno di Google, anche a metà giro
+    const prova = async (run, extra = {}, g = false) => { google += g; try { (await run()).forEach(x => ris.push({ ...x, ...extra })); risposte++; googleOk += g; } catch (e) { if (e && e.code === "google-giorno") limite = true; } if (gen !== dataGen) return; novita.fatte++; const el = $(".nov-conto"); if (el) el.textContent = contoNovita(); await pausa(); };
     try {
       for (const a of gusti.autori) {
         if (gen !== dataGen) return;
@@ -771,7 +784,7 @@
       // Le uscite restano 90 giorni, ma solo se trovate con le stesse regole: quelle di regole vecchie non sono state ricontrollate (v86).
       const tieni = (nuovi, vecchi) => { const ids = new Set(nuovi.map(x => x.id)); return nuovi.concat((n.motore >= NOV_USCITE ? vecchi : []).filter(x => x && !ids.has(x.id) && x.uscita >= da)); };
       novita.provati.clear(); // libri nuovi: di nuovo i loro dettagli
-      scriviNovita({ ...n, motore: NOV_MOTORE, ultimoGiro: Date.now(), proposte: out.proposte, riserva: out.riserva, googleGiu: google > 0 && !googleOk, uscite: tieni(out.uscite, n.uscite), originali: tieni(out.originali, n.originali).slice(0, 6), viste: pulisciViste(n.viste, oggi) });
+      scriviNovita({ ...n, motore: NOV_MOTORE, ultimoGiro: Date.now(), proposte: out.proposte, riserva: out.riserva, googleGiu: limite || (google > 0 && !googleOk), googleLimite: limite, uscite: tieni(out.uscite, n.uscite), originali: tieni(out.originali, n.originali).slice(0, 6), viste: pulisciViste(n.viste, oggi) });
     } finally {
       if (gen === dataGen) { // dopo «Esci» potrebbe essere già partito il giro del nuovo accesso
         novita.busy = false;
@@ -868,7 +881,7 @@
     const originali = v.originali.length ? `<section class="nov-orig"><h3>In lingua originale</h3><p class="hint">Non ancora uscite in italiano.</p><ul class="nov-out">${v.originali.map(x => `<li>${mini(x)}<div class="nov-t"><b>${tit(x)}</b><span>${esc(x.author)}</span><span class="nov-when">${quando(x)}</span></div>${azioni(x)}</li>`).join("")}</ul></section>` : "";
     const libreria = daLibreria(!uscite && !proposte && !originali);
     const nulla = !uscite && !proposte && !originali && !libreria ? `<p class="hint">Per questa settimana niente di nuovo: riprovo tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}.</p>` : "";
-    const fonte = n.googleGiu ? `<p class="hint nov-fonte">Questa settimana Google Books non ha risposto: le proposte sono meno del solito.${novita.busy ? "" : " Riprovo domani."}</p>` : "";
+    const fonte = n.googleGiu ? `<p class="hint nov-fonte">${n.googleLimite ? "Google Books ha raggiunto il limite giornaliero di ricerche" : "Questa settimana Google Books non ha risposto"}: le proposte sono meno del solito.${novita.busy ? "" : " Riprovo domani."}</p>` : "";
     const dAgg = new Date(n.ultimoGiro), dataAgg = `${dAgg.getDate()} ${MONTHS[dAgg.getMonth()]}`;
     const agg = novita.busy || (n.motore < NOV_MOTORE && navigator.onLine) ? inCorso("Aggiorno le novità…") : "";
     return `<section class="nov"><h2 class="nov-h">Novità per te</h2>${agg}${fonte}${uscite}${proposte}${libreria}${originali}${nulla}<p class="hint nov-foot">Aggiornate il ${dataAgg} · ${giorni ? `le prossime tra ${giorni} ${giorni === 1 ? "giorno" : "giorni"}` : "le prossime alla prossima apertura"}</p>${scarti}</section>`;
@@ -1007,6 +1020,17 @@
   // --- fonte 1: Google Books ---
   // Il messaggio con cui Google spiega l'errore (per capire la causa).
   async function googleMsg(r) { try { const j = await r.json(); return j && j.error ? j.error.message : ""; } catch { return ""; } }
+  // Google ha rifiutato (429, 403) o è giù (503): quanto aspettare prima di richiederlo. `nostra`: richiesta fatta con la chiave
+  // (senza, la quota è comune a tutti e non dice niente della nostra). `guasto`: veniva da un 503, quindi il rifiuto è passeggero.
+  function fermaGoogle(status, msg = "", { nostra = true, guasto = false } = {}) {
+    const limite = nostra && status !== 503 ? limiteGoogle(msg) : "";
+    const until = limite === "giorno" ? ripartenzaGoogle() : Date.now() + (limite === "minuto" ? 60e3 : status === 503 || guasto ? 5 * 60e3 : 864e5);
+    state.googleDown = { code: limite === "giorno" ? limite : status, until };
+    return { code: "google-" + state.googleDown.code, msg };
+  }
+  // Da aggiungere ai messaggi delle ricerche finché dura il limite del giorno.
+  const notaLimite = () => state.googleDown && state.googleDown.code === "giorno" && Date.now() < state.googleDown.until ? ` ${limiteTesto()}.` : "";
+  const contaErrori = errs => Object.entries(errs).filter(([k]) => k !== "google-giorno").map(([k, n]) => `${k} ×${n}`).join(", ");
   async function googleSearch(q, { italian = true, max = 12, rounds, onTry, newest = false } = {}) {
     if (/^isbn:/.test(q)) return googleIsbn(q.slice(5), { max, rounds, onTry });
     if (state.googleDown && Date.now() < state.googleDown.until) throw { code: "google-" + state.googleDown.code };
@@ -1014,19 +1038,14 @@
       (italian ? "&langRestrict=it" : "") + (newest ? "&orderBy=newest" : "") + "&q=" + encodeURIComponent(q);
     let r;
     try { r = await fetchT(url); } catch { throw { code: "google-rete" }; }
-    let retried = false;
+    let nostra = true, guasto = false;
     // 503 passeggero: riprovo con la chiave dopo una pausa, poi senza (la quota senza chiave è comune a tutti e quasi sempre finita)
     for (const u of [url, url.replace("key=" + GBOOKS_KEY + "&", "")]) {
       if (r.status !== 503) break;
-      retried = true; await sleep(1200);
+      guasto = true; nostra = u === url; await sleep(1200);
       try { r = await fetchT(u); } catch { throw { code: "google-rete" }; }
     }
-    // Quota finita, chiave rifiutata o servizio giù: non insisto (5 minuti se è giù, altrimenti fino alla prossima apertura).
-    if (r.status === 429 || r.status === 403 || r.status === 503) {
-      // Un 503, o un rifiuto dopo il tentativo senza chiave, è un problema passeggero: pausa di 5 minuti. Il resto (quota, chiave) vale per il giorno.
-      state.googleDown = { code: r.status, until: Date.now() + (r.status === 503 || retried ? 5 * 60e3 : 864e5) };
-      throw { code: "google-" + r.status, msg: await googleMsg(r) };
-    }
+    if (r.status === 429 || r.status === 403 || r.status === 503) throw fermaGoogle(r.status, await googleMsg(r), { nostra, guasto });
     if (!r.ok) throw { code: "google-" + r.status, msg: await googleMsg(r) };
     const j = await r.json();
     return (j.items || []).map(normVolume).filter(x => x.title);
@@ -1053,12 +1072,12 @@
       const hit = res.find(x => x.j && (x.j.items || []).length);
       if (hit) return hit.j.items.map(normVolume).filter(x => x.title);
       const stop = res.find(x => x.r && (x.r.status === 403 || (x.r.status === 429 && !/minute/i.test(x.msg))));
-      if (stop) { state.googleDown = { code: stop.r.status, until: Date.now() + 864e5 }; throw { code: "google-" + stop.r.status, msg: stop.msg }; }
+      if (stop) throw fermaGoogle(stop.r.status, stop.msg);
       if (res.some(x => x.j)) answered = true;
       lastBad = res.find(x => x.r && !x.r.ok) || lastBad;
     }
     if (answered) return []; // Google ha risposto (anche solo una volta) senza il libro
-    if (lastBad && (lastBad.r.status === 503 || lastBad.r.status === 429)) { state.googleDown = { code: lastBad.r.status, until: Date.now() + 5 * 60e3 }; throw { code: "google-" + lastBad.r.status }; }
+    if (lastBad && (lastBad.r.status === 503 || lastBad.r.status === 429)) throw fermaGoogle(lastBad.r.status, lastBad.msg);
     throw { code: lastBad ? "google-" + lastBad.r.status : "google-rete" };
   }
 
@@ -1429,8 +1448,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       else {
         const { found, done } = job; state.coverJob = null;
         persist(); render(); onProgress && onProgress(null);
-        const errs = Object.entries(errors).map(([k, n]) => `${k} ×${n}`).join(", ");
-        toast(`Copertine trovate: ${found} su ${done}.` + (found < done && errs ? ` Errori: ${errs}.` : ""));
+        const errs = contaErrori(errors);
+        toast(`Copertine trovate: ${found} su ${done}.` + (found < done && errs ? ` Errori: ${errs}.` : "") + notaLimite());
       }
     }
   }
@@ -2685,7 +2704,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         const found = await searchBooks(q, { onTry: (n, tot) => { if (mine === seq) status.textContent = `Cerco… Google risponde a intermittenza: tentativo ${n} di ${tot}, aspetta qualche secondo.`; } });
         if (mine !== seq) return;
         results = found;
-        status.textContent = results.length ? "Tocca il tuo libro: copertina e dati arrivano da soli."
+        status.textContent = results.length ? "Tocca il tuo libro: copertina e dati arrivano da soli." + notaLimite()
           : parseIsbn(q) && !results.errors.length ? "Nessuna fonte conosce questo ISBN."
           : "Nessun risultato: " + (fontiGiu(results.errors) || "prova con meno parole") + ". Riprova più tardi o inserisci il libro a mano.";
 
@@ -2701,7 +2720,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         }
       } catch (e) {
         if (mine !== seq) return;
-        status.textContent = "Ricerca non riuscita: " + spiega(e) + ". Puoi anche inserire il libro a mano.";
+        status.textContent = "Ricerca non riuscita: " + (/google-giorno/.test(e && e.code) ? fontiGiu(e.code.split(", ")) : spiega(e)) + ". Puoi anche inserire il libro a mano.";
       }
     };
     $("#s-go", sheet).onclick = go;
@@ -2937,8 +2956,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         : !sr && !cur.series ? " Serie: Wikidata non collega questo libro a una serie (se ne fa parte, scrivila in Modifica i dati del libro)." : "";
       refBtn.disabled = false;
       if (!info0 && !sr) {
-        const err = Object.keys(errors).join(", ");
-        refSt.textContent = `Nessuna informazione trovata${err ? " (" + err + ")" : ""}. Prova a correggere titolo o autore in Modifica i dati del libro.` + wdNote;
+        const err = Object.keys(errors).filter(k => k !== "google-giorno").join(", ");
+        refSt.textContent = `Nessuna informazione trovata${err ? " (" + err + ")" : ""}. Prova a correggere titolo o autore in Modifica i dati del libro.` + wdNote + notaLimite();
         return;
       }
       const got = [];
@@ -2968,7 +2987,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       $(".sheet-top .sub", sheet).textContent = $("#d-author", sheet).value || "Autore sconosciuto";
       spSync(); syncPeriod(sheet);
       if (got.some(g => ["autore", "anno", "pagine", "genere", "segnatura", "serie"].includes(g))) $("details.edit", sheet).open = true;
-      refSt.textContent = (got.length ? `Aggiornati: ${got.join(", ")}. Tocca Salva per tenerli.` : "Le informazioni sono già aggiornate.") + wdNote;
+      refSt.textContent = (got.length ? `Aggiornati: ${got.join(", ")}. Tocca Salva per tenerli.` : "Le informazioni sono già aggiornate.") + wdNote + notaLimite();
     };
     const cvc = $("#cv-clear", sheet);
     cvc.disabled = !b.cover;
@@ -3820,7 +3839,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       const show = () => { vs.textContent = rows.join(" · "); };
       const liste = [];
       const one = (i, run) => run().then(list => { liste[i] = list; rows[i] = rows[i].replace(": …", `: OK (${list.length} risultati)`); },
-        e => { rows[i] = rows[i].replace(": …", `: ${(e && e.code) || "errore"}${e && e.msg ? " — " + e.msg : ""}`); }).then(show);
+        e => { rows[i] = e && e.code === "google-giorno" ? limiteTesto() : rows[i].replace(": …", `: ${(e && e.code) || "errore"}${e && e.msg ? " — " + e.msg : ""}`); }).then(show);
       show();
       await Promise.all([
         one(0, () => googleSearch("isbn:" + ISBN, { italian: false, max: 1 })),
