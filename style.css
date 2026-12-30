@@ -983,3 +983,10 @@ body.in-porta { padding: 0; } /* sul computer il corpo lascia posto alla colonna
 .volte-l .gg { color: var(--muted); font-size: 14px; white-space: nowrap; }
 .volte-l button { flex: none; min-width: 44px; height: 44px; padding: 0 0 0 6px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; text-align: right; }
 .volte-l .hint { margin: 6px 0 0; }
+
+/* Apertura dopo l'accesso (v118): scaffale con dorsi finti mentre i libri arrivano dal cloud */
+.in-apertura #tally { display: none; }
+.in-apertura .shelf-link em, .in-apertura #n-all, .in-apertura .pill b { visibility: hidden; }
+.finto { margin-top: calc(204px - var(--h)); border-radius: 3px 3px 1px 1px; background: var(--rule); animation: finto 1.4s ease-in-out infinite alternate; }
+@keyframes finto { from { opacity: .45; } to { opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { .finto { animation: none; } }

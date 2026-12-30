@@ -89,12 +89,12 @@
   }
 
   /* ---- dal cloud al dispositivo ---- */
-  async function adopt(id, r, g = gen) {
+  async function adopt(id, r, g = gen, foto = null) { // foto: richiesta della foto già partita
     const local = H.books().find(x => x.id === id);
     let spine = null;
     if (r.hasSpine) {
       if (local && local.spine && local.spineAt === r.spineAt) spine = local.spine;
-      else { const s = await spines().doc(id).get(); if (g !== gen) return; if (s.exists) spine = s.data().data; }
+      else { const s = await (foto || spines().doc(id).get()); if (g !== gen) return; if (s.exists) spine = s.data().data; }
       if (spine) ck.spineAt[id] = r.spineAt;
     } else delete ck.spineAt[id];
     saveCk();
@@ -140,6 +140,14 @@
     }
     const tombs = H.tombs();
     const ids = new Set([...H.books().map(b => b.id), ...remote.keys(), ...Object.keys(tombs)]);
+    // Foto dei dorsi che mancano qui: si chiedono tutte insieme, non una dopo l'altra (v118: il primo accesso durava secondi).
+    const foto = new Map();
+    if (choice !== "device") for (const [id, r] of remote) {
+      if (!r.hasSpine || r.deleted) continue;
+      const lb = H.books().find(x => x.id === id);
+      if ((lb && lb.spine && lb.spineAt === r.spineAt) || (choice !== "cloud" && Math.max(lb ? lb.updated || 0 : -1, tombs[id] || -1) >= (r.updated || 0))) continue;
+      const q = spines().doc(id).get(); q.catch(() => {}); foto.set(id, q); // l'errore lo vede chi l'aspetta
+    }
     for (const id of ids) {
       const lb = H.books().find(x => x.id === id), r = remote.get(id);
       const L = lb ? { t: lb.updated || 0, book: lb } : tombs[id] ? { t: tombs[id], book: null } : null;
@@ -150,7 +158,7 @@
       if (win && win.book && win === L) {
         if (!R || !R.book || R.t < L.t || choice === "device") pending.add(id);
       } else if (win && win.book) {
-        if (choice === "cloud" || !lb || (lb.updated || 0) < win.t || lettureMancanti(lb, r)) { await adopt(id, r, g); if (g !== gen) return; }
+        if (choice === "cloud" || !lb || (lb.updated || 0) < win.t || lettureMancanti(lb, r)) { await adopt(id, r, g, foto.get(id)); if (g !== gen) return; }
       } else {
         if (lb) H.setLocal(id, null);
         if (R && R.book) gone.add(id);
@@ -232,6 +240,7 @@
       return;
     }
     if (esito === true) { ck.ammesso = true; saveCk(); }
+    if (H.apertura) H.apertura("carica"); // v118: finché il cloud non risponde non si sa se la libreria è vuota
     if (H.ammesso) H.ammesso(true, u.email); // anche se il controllo non ha risposto: il cloud resta protetto dalle regole
     start();
     profilo(u);
@@ -266,7 +275,7 @@
     H.connected(user.email);
     window.libreriaCloud.connected = true;
     H.status("Sincronizzo i libri…");
-    const g = gen; sincronizzo = true;
+    const g = gen; sincronizzo = true; let guasto = false;
     try {
       const snap = await books().get();
       if (g !== gen) return;
@@ -288,9 +297,9 @@
       else H.done(`Libreria sincronizzata: ${n} ${n === 1 ? "libro" : "libri"} · ${user.email}.`);
     } catch (e) {
       if (g !== gen) return;
-      listen();
+      guasto = true; listen();
       H.error("Sincronizzazione non riuscita: " + perche(e) + ". Riprovo quando torna la connessione.");
-    } finally { if (g === gen) sincronizzo = false; }
+    } finally { if (g === gen) { sincronizzo = false; if (H.apertura) H.apertura(guasto ? "errore" : ""); } }
   }
 
   // Ponte per app.js. Le modifiche arrivano da changed/removed; il resto è interno.
@@ -388,6 +397,7 @@
         .then(() => showInfo(), e => H.info("Riconnessione non riuscita: " + perche(e) + "."));
     },
     refreshInfo() { showInfo(); },
+    riprova() { if (!user || fermo || sincronizzo) return; H.apertura("carica"); start(); }, // v118: libri non caricati all'apertura
     syncNow() {
       if (!user || fermo) return Promise.resolve();
       H.status("Sincronizzo i libri…");

@@ -1603,8 +1603,22 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     };
     suggTimer = setTimeout(prova, 1500);
   }
+  // v118: primo accesso su questo dispositivo, libri ancora in arrivo dal cloud. "carica" finché non si sa cosa c'è, poi "" oppure
+  // "errore"; `cloudVisto`: il cloud ha risposto, quindi se la libreria è vuota lo è davvero.
+  let apertura = "", cloudVisto = false;
+  function aperturaHTML() {
+    const finti = [172, 190, 158, 181, 165, 198, 176, 160].map((h, i) => `<i class="finto" style="--h:${h}px;height:${h}px;width:${30 + (i * 7) % 14}px"></i>`).join("");
+    return `<section class="shelf-block"><div class="shelf-head"><h2 role="status">Sto aprendo la tua libreria…</h2></div><div class="row" aria-hidden="true">${finti}</div></section>`;
+  }
   function renderNotice() {
     const n = $("#notice");
+    if (apertura) {
+      $("#archive-dot").hidden = true; n.hidden = apertura === "carica" || !!state.books.length; n.innerHTML = "";
+      if (n.hidden) return;
+      n.innerHTML = `<div class="notice" role="status"><span><strong>Non riesco a caricare i tuoi libri.</strong> Controlla la connessione e riprova: i libri salvati nel cloud non si perdono.</span><span class="actions"><button class="btn primary" id="apri-riprova">Riprova</button></span></div>`;
+      $("#apri-riprova").onclick = () => window.libreriaCloud && window.libreriaCloud.riprova();
+      return;
+    }
     $("#archive-dot").hidden = !backupDue();
     if (state.books.length) { n.hidden = true; n.innerHTML = ""; pianificaSuggerimento(); return; }
     n.hidden = false;
@@ -1613,7 +1627,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const email = cloudInfo().email;
     const aggiungi = `<button class="btn${email ? " primary" : ""}" id="vuota-add">Aggiungi il primo libro</button>`, file = `<button class="btn" id="carica-go">Carica da un file</button>`;
     n.innerHTML = email
-      ? `<div class="notice"><span><strong>La tua libreria è vuota.</strong> Sei collegato come ${esc(email)}: se avevi già dei libri nel cloud arrivano da soli. Altrimenti comincia dal primo: cercalo per titolo o inquadra il codice a barre. Hai già una lista? Caricala da un foglio Excel, dal CSV di Goodreads o da un backup.</span>
+      ? `<div class="notice"><span><strong>La tua libreria è vuota.</strong> Sei collegato come ${esc(email)}${cloudVisto ? ". Comincia dal primo libro:" : ": se avevi già dei libri nel cloud arrivano da soli. Altrimenti comincia dal primo:"} cercalo per titolo o inquadra il codice a barre. Hai già una lista? Caricala da un foglio Excel, dal CSV di Goodreads o da un backup.</span>
       <span class="actions">${aggiungi}${file}</span></div>`
       : `<div class="notice"><span><strong>La tua libreria è vuota.</strong> Hai già usato MyLibrary? Accedi con la stessa email e i tuoi libri tornano dal cloud. Altrimenti comincia dal primo libro o carica la tua lista da un file.</span>
       <span class="actions"><button class="btn primary" id="vuota-sync">Accedi e riprendi i libri</button>${aggiungi}${file}</span></div>`;
@@ -2205,8 +2219,11 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   addEventListener("resize", sfumaFiltri);
   function render() {
     mostraNome();
+    if (apertura === "errore" && state.books.length) apertura = ""; // arrivati da soli
+    document.body.classList.toggle("in-apertura", !!apertura);
     renderTally(); renderNotice(); renderNav(); renderHero();
     const main = $("#main");
+    if (apertura) { $("#hero").hidden = true; main.innerHTML = apertura === "carica" ? aperturaHTML() : ""; return; }
     const sk = state.view === "stats" ? statsFocusKey() : null;
     if (state.view === "stats") main.innerHTML = renderStats(statsLast = computeStats(state.books, new Date())); // la ricerca non vale qui: la sua barra è nascosta
     else if (state.view === "novita") {
@@ -3368,7 +3385,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       const i = state.books.findIndex(x => x.id === id); fotoPerse.delete(id);
       if (i >= 0 && !state.books[i].spine && spine) state.books[i] = { ...tidy({ ...state.books[i], spine, spineAt }), id };
     },
-    refresh() { schedulePersist(); render(); },
+    refresh() { if (state.books.length) apertura = ""; schedulePersist(); render(); },
+    apertura(stato) { // v118: "carica" | "" | "errore"; conta solo se qui non ci sono ancora libri
+      cloudVisto = !stato;
+      const nuovo = state.books.length ? "" : stato;
+      if (nuovo !== apertura || !state.books.length) { apertura = nuovo; render(); }
+    },
     refreshChanged,
     snapshot,
     tally: () => renderTally(),
@@ -3376,7 +3398,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     error(msg) { const el = $("#sy-status"); if (el) el.textContent = msg; const info = $("#sy-info"); if (info) info.textContent = msg; else toast(msg, null, { top: true }); },
     done(msg) { if ($("#sy-status")) closeSheet(); toast(msg, null, { top: true }); },
     notice(msg) { if ($("#sy-status")) closeSheet(); toast(msg, { label: "OK", run: () => {} }, { top: true }); }, // messaggio lungo: resta 10 secondi
-    connected(email) { cloud.email = email || ""; if (!email) syncStato = null; mostraSync(); },
+    connected(email) { cloud.email = email || ""; if (!email) { syncStato = null; apertura = ""; cloudVisto = false; } mostraSync(); },
     stato(s) { mostraSync(s); }, // v102: "salvato" | "attesa"
     goals: () => ({ goals: getSet().goals || {}, updated: getSet().goalsAt || 0 }),
     setGoals(goals, updated) { try { localStorage.setItem(SET_KEY, JSON.stringify({ ...getSet(), goals, goalsAt: updated })); } catch {} },
