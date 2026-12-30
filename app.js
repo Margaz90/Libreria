@@ -3922,6 +3922,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <p>Il pallino rosso su un dorso vuol dire che mancano le date di lettura o il voto: lo trovi spiegato nella scheda.</p>
         <h3>Mentre leggi</h3>
         <p>In alto trovi il libro in lettura: sposta la barra o tocca <b>+10</b> per aggiornare la pagina. Quando non stai leggendo nulla, «Cosa leggo adesso?» ti propone il prossimo libro; scorri con il dito tra le proposte.</p>
+        <p>Rileggi un libro? Tienilo premuto e tocca <b>Rileggilo</b>: l'app ricorda anche la lettura di prima, e ognuna conta nel suo anno.</p>
         <h3>Aggiungere libri</h3>
         <p>Tocca <b>+</b> e cerca per titolo, autore o ISBN, oppure inquadra il codice a barre con «Codice». Se non lo trovi, «Inserisci a mano». Una lista intera la carichi da Altro → Carica da un file (Excel, CSV di Goodreads o backup).</p>
         <h3>Sincronizzazione</h3>
