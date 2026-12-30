@@ -210,7 +210,7 @@
         list.push({ id, from: lb ? lb.status : null, to: r.status, moved, added: !lb });
         jobs.push(adopt(id, r));
       });
-      Promise.all(jobs).then(() => { if (list.length) H.refreshChanged(list); }).catch(e => H.error("Sincronizzazione non riuscita: " + perche(e) + "."));
+      Promise.all(jobs).then(() => { if (list.length) H.refreshChanged(list); if (g === gen && !snap.metadata.fromCache && H.apertura) H.apertura(""); }).catch(e => H.error("Sincronizzazione non riuscita: " + perche(e) + "."));
     }, e => H.error("Sincronizzazione non riuscita: " + perche(e) + "."));
     if (goalsUnsub) goalsUnsub();
     const viaObiettivo = goalsDoc().onSnapshot(d => {
@@ -279,6 +279,8 @@
     try {
       const snap = await books().get();
       if (g !== gen) return;
+      // Senza rete Firestore non dà errore: risponde con la sua memoria, qui vuota. Non vuol dire che l'account sia senza libri (v118).
+      if (snap.metadata && snap.metadata.fromCache && !snap.docs.length && !H.books().length) throw { code: "rete" };
       let choice = "merge";
       const live = snap.docs.filter(d => !d.data().deleted).length;
       // Primo accesso da questo dispositivo, con libri da entrambe le parti: chiedo come unirli.

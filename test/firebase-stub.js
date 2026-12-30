@@ -22,15 +22,17 @@
   const mk = (id, data) => ({ id, data: () => data });
   const colRef = path => ({
     doc: id => docRef(`${path}/${id}`),
-    get: () => fetch(`${API}/col?path=${enc(path)}`).then(r => r.json()).then(items => {
+    // Senza rete il vero Firestore non dà errore: risponde con quello che ha in memoria, su un telefono nuovo un elenco vuoto (`window.fintoOffline`).
+    get: () => window.fintoOffline ? Promise.resolve({ docs: [], empty: true, size: 0, forEach: () => {}, metadata: { fromCache: true, hasPendingWrites: false } }) : fetch(`${API}/col?path=${enc(path)}`).then(r => r.json()).then(items => {
       const docs = items.map(i => mk(i.id, i.data));
-      return { docs, empty: !docs.length, size: docs.length, forEach: cb => docs.forEach(cb) };
+      return { docs, empty: !docs.length, size: docs.length, forEach: cb => docs.forEach(cb), metadata: { fromCache: false, hasPendingWrites: false } };
     }),
     onSnapshot: (opts, next, err) => {
       if (typeof opts === 'function') { err = next; next = opts; }
       const seen = new Map(); let stopped = false;
       const tick = async () => {
         if (stopped) return;
+        if (window.fintoOffline) { next({ docChanges: () => [], docs: [], metadata: { hasPendingWrites: false, fromCache: true } }); setTimeout(tick, 300); return; }
         try {
           const items = await (await fetch(`${API}/col?path=${enc(path)}`)).json();
           const cur = new Map(items.map(i => [i.id, i.data])), changes = [];

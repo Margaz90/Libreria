@@ -11,8 +11,8 @@ function libri(n, conFoto = 0) {
   }
 }
 // Porta d'ingresso vera, con il cloud rallentato
-async function entra(browser, { lista = 0, foto = 0, guasto = false, ...opt } = {}) {
-  const p = await newPage(browser, { ...opt, init: { fn: () => { window.libreriaPorta = true; window.libreriaSito = 'firebase'; localStorage.setItem('fake-name', 'Prova'); } } });
+async function entra(browser, { lista = 0, foto = 0, guasto = false, offline = false, ...opt } = {}) {
+  const p = await newPage(browser, { ...opt, init: { fn: offline => { window.fintoOffline = offline; window.libreriaPorta = true; window.libreriaSito = 'firebase'; localStorage.setItem('fake-name', 'Prova'); }, arg: offline } });
   p.cloud = { guasto };
   await p.route(u => u.href.startsWith(API) && /users%2Fu1%2Fbooks$/.test(u.href), async r => { if (p.cloud.guasto) return r.abort(); await attesa(lista); await r.continue().catch(() => {}); });
   await p.route(u => u.href.startsWith(API) && /users%2Fu1%2Fspines%2F/.test(u.href), async r => { await attesa(foto); await r.continue().catch(() => {}); });
@@ -78,6 +78,22 @@ async function senzaRete(browser) {
   await q.close2();
 }
 
+// Firestore senza rete: elenco vuoto dalla memoria del telefono, nessun errore
+async function memoriaVuota(browser) {
+  for (const n of [4, 0]) {
+    libri(n);
+    const p = await entra(browser, { offline: true });
+    await p.waitForFunction(() => !/Sto aprendo/.test(document.querySelector('#main').innerText), null, { timeout: 8000 }).catch(() => {});
+    await p.waitForTimeout(700);
+    const t = await p.locator('#notice').innerText();
+    ok(`senza rete, elenco vuoto dalla memoria (${n} libri nel cloud): non dice che la libreria è vuota`, /Non riesco a caricare i tuoi libri/.test(t) && !/libreria è vuota/.test(await detto(p)), t);
+    await p.evaluate(() => { window.fintoOffline = false; });
+    await p.waitForSelector(n ? '#main [data-id]' : '#notice #vuota-add', { timeout: 5000 }).catch(() => {});
+    ok(n ? 'torna la rete: i libri arrivano da soli' : 'torna la rete, account senza libri: ora dice che è vuota', n ? await p.locator('#main [data-id]').count() === n && await p.locator('#notice').isHidden() : /libreria è vuota/.test(await p.locator('#notice').innerText()), await p.locator('#notice').innerText());
+    await p.close2();
+  }
+}
+
 async function giaDentro(browser) {
   libri(5);
   const p = await entra(browser);
@@ -87,4 +103,4 @@ async function giaDentro(browser) {
   await p.close2();
 }
 
-export default async function run({ browser }) { for (const f of [conStorico, foto, nuovo, senzaRete, giaDentro]) await f(browser); } // in fila: il finto cloud è uno solo
+export default async function run({ browser }) { for (const f of [conStorico, foto, nuovo, senzaRete, memoriaVuota, giaDentro]) await f(browser); } // in fila: il finto cloud è uno solo

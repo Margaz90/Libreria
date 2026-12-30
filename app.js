@@ -3387,9 +3387,9 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     },
     refresh() { if (state.books.length) apertura = ""; schedulePersist(); render(); },
     apertura(stato) { // v118: "carica" | "" | "errore"; conta solo se qui non ci sono ancora libri
-      cloudVisto = !stato;
-      const nuovo = state.books.length ? "" : stato;
-      if (nuovo !== apertura || !state.books.length) { apertura = nuovo; render(); }
+      const nuovo = state.books.length ? "" : stato, visto = !stato;
+      if (nuovo === apertura && (visto === cloudVisto || state.books.length)) { cloudVisto = visto; return; }
+      apertura = nuovo; cloudVisto = visto; render();
     },
     refreshChanged,
     snapshot,
