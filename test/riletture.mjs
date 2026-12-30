@@ -56,10 +56,29 @@ function pure() {
   ok('unisciLibro: rilettura iniziata altrove e data corretta qui, restano tutte e due', u3.status === 'in-lettura' && u3.page === 12 && u3.rating === 4 && j(u3.letture) === j([{ started: '2025-03-01', finished: '2025-04-10' }]), j(u3));
   const u4 = R.unisciLibro({ ...f, letture: undefined }, { ...f }, { ...f, finished: '2026-11-21' });
   ok('unisciLibro: una lettura tolta altrove non ricompare', !u4.letture, j(u4));
+  // Secondo giro
+  const v10 = { finishedYear: 2010 }, v15 = { finishedYear: 2015 }, L3 = { ...letto, letture: [v10, v15] }, mar = { started: '2025-03-01', finished: '2025-03-20' };
+  const n2 = R.unisciLibro({ ...L3, letture: [v15] }, L3, L.passa(L3, 'in-lettura', O));
+  ok('unisciLibro: tolta una lettura altrove e rilettura qui, non se ne perde nessuna', n2.status === 'in-lettura' && j(n2.letture) === j([v15, mar]), j(n2));
+  const inR = L.passa(L3, 'in-lettura', O), n3 = R.unisciLibro(L.passa(inR, 'letto', O), inR, { ...inR, letture: [v15, mar] });
+  ok('unisciLibro: finita altrove e tolta una lettura qui, resta finita', n3.status === 'letto' && n3.finished === O && j(n3.letture) === j([v15, mar]), j(n3));
+  const n0 = R.unisciLibro(inR, L3, inR);
+  ok('unisciLibro: la stessa rilettura su due dispositivi non raddoppia', j(n0) === j(inR), j(n0));
+  // 5000 terne: ogni lettura tolta da uno dei due sparisce, ogni altra resta una volta sola
+  let guai = 0, seme = 7; const caso = n => ((seme = (Math.imul(seme, 1103515245) + 12345) & 0x7fffffff) >>> 12) % n;
+  const mossa = b => { const k = caso(5); if (k === 0) return b.status === 'letto' ? L.passa(b, 'in-lettura', O) : L.passa(b, 'letto', O); if (k === 1 && b.letture) { const l = b.letture.filter((_, i) => i !== 0), n = { ...b, letture: l }; if (!l.length) delete n.letture; return n; } if (k === 2) return { ...b, notes: 'n' + caso(9) }; return b; };
+  for (let i = 0; i < 5000; i++) {
+    const b0 = { ...letto, letture: [v10, v15].slice(0, 1 + caso(2)) }, b1 = caso(2) ? b0 : L.passa(b0, 'in-lettura', O), x = mossa(b1), y = mossa(b1), u = R.unisciLibro(x, b1, y);
+    const ha = (b, l) => (b.letture || []).filter(z => j(z) === j(l)).length;
+    for (const l of [v10, v15, mar]) { const attesa = ha(b1, l) ? (ha(x, l) && ha(y, l) ? 1 : 0) : ha(x, l) || ha(y, l) ? 1 : 0; if (ha(u, l) !== attesa) guai++; }
+    if (Object.values(u).includes(undefined) || (u.letture && !u.letture.length)) guai++;
+  }
+  ok('unisciLibro: 5000 unioni a caso, nessuna lettura persa o doppia', guai === 0, String(guai));
   const sp = L.annullaRilettura({ ...L.passa({ status: 'letto', finished: '2025-01-01', page: 320 }, 'in-lettura', O), page: 12 });
   ok('annullaRilettura senza pagine totali: non resta la pagina della rilettura', sp.page === undefined && sp.finished === '2025-01-01', j(sp));
   const F = L.giaRicordata;
   ok('giaRicordata: la lettura del file è già tra quelle passate', F(r, { status: 'letto', finished: '2025-03-20' }) && F(r, { status: 'letto', finishedYear: 2025 }) && F(r, { status: 'letto' }) && !F(r, { status: 'letto', finished: '2026-12-01' }) && !F(r, { status: 'da-leggere' }) && !F(letto, { status: 'letto', finished: '2025-03-20' }));
+  ok('giaRicordata: file vecchio con un\'altra data di fine, e file nuovo con tutte le letture', F(r, { status: 'letto', finished: '2025-03-18' }) && !F(r, { status: 'letto', finishedYear: 2025, letture: [mar] }) && !F(r, { status: 'letto', letture: [mar] }));
   const seg = R.dallaLibreria([{ ...r, title: 'Primo volume', series: 'S', seriesNo: '1', seriesNext: 'Il giardino della notte' }]).seguiti;
   ok('Dalla tua libreria: il seguito resta anche mentre rileggi', seg.length === 1, j(seg));
   const vol = (n, x) => ({ id: 'v' + n, title: 'Volume ' + n, author: 'A', series: 'S', seriesNo: String(n), ...x });
@@ -158,7 +177,8 @@ async function dallaScheda(browser) {
 // Difetti trovati dallo stress test indipendente
 async function stress(browser) {
   const p = await newPage(browser);
-  await metti(p, [...LIBRI, { id: 'r4', title: 'Senza date', author: 'D', status: 'letto', rating: 3, added: 4, updated: 1 }]);
+  await metti(p, [...LIBRI, { id: 'r4', title: 'Senza date', author: 'D', status: 'letto', rating: 3, added: 4, updated: 1 },
+    { id: 'r5', title: 'Quinto', author: 'E', status: 'letto', started: `${Y - 2}-03-01`, finished: `${Y - 2}-03-20`, rating: 3, pages: 90, page: 90, added: 5, updated: 1 }, { id: 'r6', title: 'Sesto', author: 'F', status: 'letto', rating: 3, pages: 90, page: 90, added: 6, updated: 1 }, { id: 'r7', title: 'Settimo', author: 'G', status: 'letto', finishedYear: 2019, rating: 3, added: 7, updated: 1 }]);
   await menu(p, 'r4'); await p.locator('.quick [data-st=in-lettura]').click(); await finche(p, 'r4', "b.status === 'in-lettura'");
   ok('«Rileggilo» su un libro senza date: c\'è «Annulla»', await p.locator('.toast button', { hasText: 'Annulla' }).count() === 1);
 
@@ -174,6 +194,14 @@ async function stress(browser) {
 
   await scheda(p, 'r2'); await p.locator('.seg [data-v=in-lettura]').click(); await data('#f-started', `${Y}-01-01`); await p.locator('.seg [data-v=letto]').click(); await salva(p); b = await libro(p, 'r2');
   ok('scheda: avanti, inizio a mano e indietro, la data di fine non si perde', b.finished === `${Y - 1}-05-20` && b.status === 'letto' && !b.letture, j(b));
+  // Inizio nuovo scritto prima di toccare «In lettura»: la fine che l'app sposta da sola non è una correzione
+  for (const [id, quando, inizio, attese] of [['r3', 'cinque giorni fa', iso(-5), 3], ['r5', 'un mese fa', iso(-30), 1], ['r6', 'libro senza date', iso(-5), 1]]) {
+    const prima = await libro(p, id); await scheda(p, id); await data('#f-started', inizio); await p.locator('.seg [data-v=in-lettura]').click(); await salva(p); await finche(p, id, "b.status === 'in-lettura'"); b = await libro(p, id);
+    const u = (b.letture || []).slice(-1)[0] || {};
+    ok(`scheda: nuovo inizio e poi In lettura (${quando}), la lettura di prima resta`, b.started === inizio && b.letture?.length === attese && u.finished === prima.finished && !b.page, j(b));
+  }
+  await scheda(p, 'r7'); await p.fill('#f-year', '18'); await p.locator('.seg [data-v=in-lettura]').click(); await salva(p); b = await libro(p, 'r7');
+  ok('scheda: un anno scritto a metà non rovina quello di prima', j(b.letture) === j([{ finishedYear: 2019 }]), j(b));
   ok('stress: nessun errore in console', !p.errs.length, p.errs.join(' / '));
   await p.close2();
 

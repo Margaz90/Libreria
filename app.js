@@ -263,8 +263,12 @@
       return lettura.sistema(nb);
     },
     // Un file con una lettura che è già tra quelle passate (o «letto» senza dire quando) è più vecchio della rilettura.
-    giaRicordata: (b, file) => file.status === "letto" && (b.letture || []).some(x => file.finished ? x.finished === file.finished
-      : !file.finishedYear || (x.finishedYear || Number((x.finished || "").slice(0, 4))) === file.finishedYear),
+    giaRicordata(b, file) {
+      const l = b.letture || [], anno = x => x.finishedYear || Number((x.finished || "").slice(0, 4));
+      if (file.status !== "letto" || !l.length || (file.letture || []).length >= l.length) return false;
+      if (file.finished) return l.some(x => x.finished === file.finished) || (!!b.started && file.finished < b.started);
+      return !file.finishedYear || l.some(x => anno(x) === file.finishedYear);
+    },
     giaLetto: b => b.status === "letto" || (b.letture || []).length > 0,
     // Quante letture finite in un anno, riletture comprese (obiettivo): come le Statistiche.
     lettiNel: (books, anno, oggi) => books.reduce((t, b) => t + [b, ...(b.letture || []).map(x => ({ ...x, status: "letto" }))].filter(x => lettura.annoLetto(x, oggi) === anno).length, 0),
@@ -297,15 +301,20 @@
     const val = v => (v === undefined || v === null || v === false || v === 0 ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)), out = { ...ora };
     const soli = FIELDS.filter(k => k !== "added" && k !== "updated" && !INSIEME.some(g => g.includes(k))).map(k => [k]);
     for (const g of [...INSIEME, ...soli]) {
-      const cambia = (x, k) => val(base[k]) !== val(x[k]);
-      if (!g.some(k => cambia(mio, k))) continue;
-      if (g.includes("letture") && cambia(ora, "letture")) { // riletture cambiate altrove (v117): restano quelle di `ora`
-        const vecchia = lettura.archivia(base).pop(), ultima = (ora.letture || []).slice(-1)[0];
-        if (!g.some(k => k !== "letture" && cambia(ora, k))) { for (const k of g) if (k !== "letture") { if (mio[k] === undefined) delete out[k]; else out[k] = mio[k]; } }
-        else if (base.status === "letto" && mio.status === "letto" && ultima && val(ultima) === val(vecchia)) out.letture = [...ora.letture.slice(0, -1), lettura.archivia(mio).pop()]; // date corrette qui, rilettura iniziata altrove
-        continue;
+      const cambia = x => g.some(k => k !== "letture" && val(base[k]) !== val(x[k]));
+      let tieni = !cambia(mio); // i campi del gruppo restano quelli di `ora`
+      if (g.includes("letture")) { // riletture (v117): si uniscono voce per voce, quelle tolte e quelle aggiunte da una parte e dall'altra
+        const meno = (a, b) => { const r = (b || []).map(val); return (a || []).filter(x => { const i = r.indexOf(val(x)); if (i >= 0) r.splice(i, 1); return i < 0; }); };
+        const nuoveOra = meno(ora.letture, base.letture), l = [...meno(ora.letture, meno(base.letture, mio.letture)), ...meno(meno(mio.letture, base.letture), nuoveOra)];
+        if (!tieni && cambia(ora) && val(ora.letture) !== val(base.letture)) { // rilettura iniziata o annullata altrove: vince, ma una data corretta qui va alla lettura giusta
+          tieni = true;
+          const i = l.map(val).lastIndexOf(val(lettura.archivia(base).pop()));
+          if (base.status === "letto" && mio.status === "letto" && nuoveOra.length && i >= 0) l[i] = lettura.archivia(mio).pop();
+        }
+        if (l.length) out.letture = l; else delete out.letture;
       }
-      for (const k of g) if (mio[k] === undefined) delete out[k]; else out[k] = mio[k];
+      if (tieni) continue;
+      for (const k of g) if (k === "letture") continue; else if (mio[k] === undefined) delete out[k]; else out[k] = mio[k];
     }
     return out;
   }
@@ -2522,11 +2531,18 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         if (orig) { // come lettura.passa, a partire dallo stato con cui si è aperta la scheda
           const v = btn.dataset.v, back = v === orig.st;
           if (orig.st === "letto") { // le date corrette mentre era Letto valgono per quella lettura; tornando a Letto si ritrovano
+            // Un inizio dopo la fine di prima (o vicino a oggi, se non c'era una fine) è già quello della rilettura: la fine l'ha spostata l'app.
             if (lasciato === "letto") {
-              const y = f0.value ? "" : $("#f-year", sheet).value.trim(), metti = (k, x) => { if (String(holder[k] || "") !== String(x || "")) { if (x) holder[k] = x; else delete holder[k]; } };
+              const prima = holder.finished || (holder.finishedYear ? holder.finishedYear + "-12-31" : ""), nuova = f0.dataset.auto && (prima ? s0.value > prima : f0.value === today());
               Object.assign(orig, { started: s0.value, finished: f0.value, auto: f0.dataset.auto });
-              metti("started", s0.value); metti("finished", f0.value); metti("finishedAuto", f0.dataset.auto ? true : ""); metti("finishedYear", y && Number(y));
-              delete s0.dataset.hand; delete f0.dataset.hand;
+              delete f0.dataset.hand;
+              if (nuova) s0.dataset.hand = "1";
+              else {
+                const y = f0.value ? "" : $("#f-year", sheet).value.trim(), metti = (k, x) => { if (String(holder[k] || "") !== String(x || "")) { if (x) holder[k] = x; else delete holder[k]; } };
+                metti("started", s0.value); metti("finished", f0.value); metti("finishedAuto", f0.dataset.auto ? true : "");
+                if (!y || (Number(y) >= 1900 && Number(y) <= new Date().getFullYear())) metti("finishedYear", y && Number(y));
+                delete s0.dataset.hand;
+              }
             } else if (back) delete s0.dataset.hand;
           }
           if (!s0.dataset.hand) { s0.value = s0.dataset.ok = back ? orig.started : (v === "in-lettura" && (lettura.rilettura(holder, today()) || !orig.started) ? today() : orig.started); s0.max = today(); }
