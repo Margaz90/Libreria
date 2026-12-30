@@ -305,12 +305,14 @@
       let tieni = !cambia(mio); // i campi del gruppo restano quelli di `ora`
       if (g.includes("letture")) { // riletture (v117): si uniscono voce per voce, quelle tolte e quelle aggiunte da una parte e dall'altra
         const meno = (a, b) => { const r = (b || []).map(val); return (a || []).filter(x => { const i = r.indexOf(val(x)); if (i >= 0) r.splice(i, 1); return i < 0; }); };
-        const nuoveOra = meno(ora.letture, base.letture), l = [...meno(ora.letture, meno(base.letture, mio.letture)), ...meno(meno(mio.letture, base.letture), nuoveOra)];
+        const nuoveOra = meno(ora.letture, base.letture), nuoveMie = meno(meno(mio.letture, base.letture), nuoveOra), l = meno(ora.letture, meno(base.letture, mio.letture));
         if (!tieni && cambia(ora) && val(ora.letture) !== val(base.letture)) { // rilettura iniziata o annullata altrove: vince, ma una data corretta qui va alla lettura giusta
           tieni = true;
           const i = l.map(val).lastIndexOf(val(lettura.archivia(base).pop()));
-          if (base.status === "letto" && mio.status === "letto" && nuoveOra.length && i >= 0) l[i] = lettura.archivia(mio).pop();
+          if (base.status === "letto" && nuoveOra.length && i >= 0) { if (nuoveMie.length) l[i] = nuoveMie[0]; else if (mio.status === "letto") l[i] = lettura.archivia(mio).pop(); }
+          if (base.status === "letto") nuoveMie.length = 0; // è la stessa lettura già archiviata altrove, o ancora attuale là: mai due volte
         }
+        l.push(...nuoveMie);
         if (l.length) out.letture = l; else delete out.letture;
       }
       if (tieni) continue;

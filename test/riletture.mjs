@@ -64,6 +64,11 @@ function pure() {
   ok('unisciLibro: finita altrove e tolta una lettura qui, resta finita', n3.status === 'letto' && n3.finished === O && j(n3.letture) === j([v15, mar]), j(n3));
   const n0 = R.unisciLibro(inR, L3, inR);
   ok('unisciLibro: la stessa rilettura su due dispositivi non raddoppia', j(n0) === j(inR), j(n0));
+  const rx = { ...L3, finished: '2025-03-25' }, m25 = { started: '2025-03-01', finished: '2025-03-25' }, rxR = L.passa(rx, 'in-lettura', O);
+  const casi = [R.unisciLibro(inR, L3, rxR), R.unisciLibro(rxR, L3, inR)];
+  ok('unisciLibro: stessa rilettura con la data corretta da una parte, una lettura sola e quella corretta', casi.every(x => j(x.letture) === j([v10, v15, m25]) && x.status === 'in-lettura'), j(casi.map(x => x.letture)));
+  const n5 = R.unisciLibro({ ...rx, letture: [v15] }, L3, inR);
+  ok('unisciLibro: altrove data corretta e una lettura tolta, qui rilettura: nessun doppione', n5.status === 'letto' && n5.finished === '2025-03-25' && j(n5.letture) === j([v15]), j(n5));
   // 5000 terne: ogni lettura tolta da uno dei due sparisce, ogni altra resta una volta sola
   let guai = 0, seme = 7; const caso = n => ((seme = (Math.imul(seme, 1103515245) + 12345) & 0x7fffffff) >>> 12) % n;
   const mossa = b => { const k = caso(5); if (k === 0) return b.status === 'letto' ? L.passa(b, 'in-lettura', O) : L.passa(b, 'letto', O); if (k === 1 && b.letture) { const l = b.letture.filter((_, i) => i !== 0), n = { ...b, letture: l }; if (!l.length) delete n.letture; return n; } if (k === 2) return { ...b, notes: 'n' + caso(9) }; return b; };
