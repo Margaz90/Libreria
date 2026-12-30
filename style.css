@@ -929,6 +929,7 @@ html { scroll-behavior: smooth; }
 
 /* Porta d'ingresso (v94): a pagina intera, sopra tutto; il resto dell'app nascosto finché non si entra */
 body.in-porta > :not(#porta):not(.toast):not(.update-bar) { display: none !important; }
+body.in-porta { padding: 0; } /* sul computer il corpo lascia posto alla colonna degli scaffali, che qui non c'è */
 #porta { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; background: var(--bg); }
 #porta .porta-box { width: 100%; max-width: 420px; }
 #porta h1 { margin: 0 0 18px; }
@@ -942,12 +943,28 @@ body.in-porta > :not(#porta):not(.toast):not(.update-bar) { display: none !impor
 /* v107: nel menu rapido «Elimina» sta da solo, staccato dagli altri pulsanti */
 .quick .q-del-row { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--rule); }
 /* Guida «Aggiungi alla Home» (v116), solo per l'app installata dal browser */
-.guida-home { margin: 0 0 16px; padding: 14px 16px 4px; border: 1px solid var(--rule); border-radius: 12px; font-size: 15px; line-height: 1.45; }
-.guida-home p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
-.guida-home summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; cursor: pointer; list-style: none; }
-.guida-home summary::-webkit-details-marker { display: none; }
-.guida-home summary::after { content: ""; width: 6px; height: 6px; margin-left: 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
-.guida-home [open] summary::after { transform: rotate(45deg); }
-.guida-home ol, .guida-passi ol { margin: 0 0 10px; padding-left: 22px; font-size: 14px; line-height: 1.5; }
-.guida-home li + li, .guida-passi li + li { margin-top: 6px; }
-.guida-home .installa, .guida-passi .installa { min-height: 44px; margin: 0 0 12px; }
+/* Porta un passo alla volta: pulsanti a tutta larghezza, uno solo in evidenza */
+#porta section { display: flex; flex-direction: column; gap: 12px; }
+#porta section h1 { margin: 0; font-size: 40px; }
+#porta section h2 { margin: 0; font-family: var(--display); font-weight: var(--dw); font-size: 24px; }
+#porta section [tabindex] { outline: none; } /* il fuoco va al titolo per VoiceOver, non è un comando */
+#porta .sotto { margin: 0 0 8px; color: var(--muted); font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+#porta section .btn { width: 100%; min-height: 50px; font-size: 16px; }
+#porta section .btn.ghost { min-height: 44px; font-size: 15px; font-weight: 500; color: var(--accent); }
+#porta section .field { margin: 0; }
+#porta section .field input { min-height: 50px; }
+#porta section .indietro { margin: 0; }
+#porta .porta-privacy { margin: 6px 0 0; text-align: center; font-size: 14px; }
+#porta .porta-privacy a { display: inline-block; padding: 12px 4px; }
+.guida-home { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 6px; padding: 12px 14px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--title) 9%, transparent); color: var(--title); text-align: left; }
+.guida-home span { flex: 1; min-width: 0; }
+.guida-home b { display: block; font-size: 15px; }
+.guida-home small { color: var(--muted); font-size: 13.5px; }
+.guida-home::after { content: ""; flex: none; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.guida-passi ol { margin: 0 0 10px; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+.guida-passi li + li { margin-top: 6px; }
+.guida-passi .installa { min-height: 44px; margin: 0 0 12px; }
+#porta .guida-passi ol { padding: 0; list-style: none; counter-reset: passo; font-size: 16px; line-height: 1.4; }
+#porta .guida-passi li { position: relative; min-height: 28px; padding-left: 42px; counter-increment: passo; }
+#porta .guida-passi li + li { margin-top: 14px; }
+#porta .guida-passi li::before { content: counter(passo); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--title); color: var(--bg); font-size: 14px; font-weight: 600; }

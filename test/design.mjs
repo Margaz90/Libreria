@@ -11,9 +11,9 @@ const stile = (p, sel) => p.evaluate(s => { const e = document.querySelector(s);
 
 async function porta(browser) {
   const p = await newPage(browser, { init: { fn: () => { window.libreriaPorta = true; } } });
-  await p.goto(APP + '/'); await p.waitForSelector('#porta #sy-paste');
-  const istr = await p.evaluate(() => [...document.querySelectorAll('#porta .field label')].filter(l => l.textContent.trim().length > 30).map(l => getComputedStyle(l).textTransform));
-  ok('porta: le istruzioni lunghe non sono in maiuscolo', istr.length >= 2 && istr.every(t => t === 'none'), istr.join());
+  await p.goto(APP + '/'); await p.waitForSelector('#porta #sy-paste', { state: 'attached' });
+  const istr = await p.evaluate(() => [...document.querySelectorAll('#porta .field label, #porta .sotto')].map(l => getComputedStyle(l).textTransform));
+  ok('porta: istruzioni ed etichette non sono in maiuscolo', istr.length >= 4 && istr.every(t => t === 'none'), istr.join());
   const link = await p.evaluate(() => { const a = document.querySelector('#porta a[href="privacy.html"]'); const c = document.createElement('i'); c.style.color = 'var(--accent)'; document.body.append(c); const v = getComputedStyle(c).color; c.remove(); return [getComputedStyle(a).color, v]; });
   ok('porta: il link della privacy ha il colore dell\'app', link[0] === link[1], link.join(' / '));
   ok('porta: nessun errore in console', !p.errs.length, p.errs.join(' / '));
@@ -79,8 +79,8 @@ async function nuovoLibro(browser) {
 // v106 (focus group simulato): testi più chiari per chi arriva su invito, niente nome di Diego nella scheda degli altri.
 async function testiInvitati(browser) {
   let p = await newPage(browser, { init: { fn: () => { window.libreriaPorta = true; } } });
-  await p.goto(APP + '/'); await p.waitForSelector('#porta #sy-paste');
-  const lab = await p.locator('#porta label[for="sy-paste"]').innerText();
+  await p.goto(APP + '/'); await p.waitForSelector('#porta #sy-paste', { state: 'attached' });
+  const lab = await p.locator('#porta [data-passo=posta] .sotto').textContent();
   ok('porta: il link si copia dall\'email in due passi chiari', !/senza aprirlo/.test(lab) && /tieni premuto il link/i.test(lab) && /«Copia»/.test(lab), lab);
   await p.close2();
 

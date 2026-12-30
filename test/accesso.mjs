@@ -122,7 +122,7 @@ async function porta(browser) {
 
   // 1-2. Senza accesso solo la porta; un invitato entra e trova i suoi libri
   const A = await nuova();
-  await A.waitForSelector('#porta #sy-email', { timeout: 8000 }).catch(() => {});
+  await A.waitForSelector('#porta #sy-email', { state: 'attached', timeout: 8000 }).catch(() => {});
   ok('porta: senza accesso solo la schermata d\'accesso', (await A.locator('#porta #sy-email').count()) === 1 && !(await vedeLibri(A)) && !(await A.locator('#porta #sy-close').count()));
   await A.waitForFunction(() => !document.querySelector('#sy-google').disabled, null, { timeout: 10000 }).catch(() => {});
   await A.click('#porta #sy-google');
@@ -137,7 +137,7 @@ async function porta(browser) {
   await A.evaluate(() => { window.libreriaCloud.inSospeso = window.__inSosp; localStorage.setItem('libreria-settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('libreria-settings') || '{}'), goals: { 2026: 30 }, goalsAt: Date.now() })); });
   await A.keyboard.press('Escape'); await A.waitForTimeout(300);
   await esci(A);
-  await A.waitForSelector('#porta #sy-email', { timeout: 5000 }).catch(() => {});
+  await A.waitForSelector('#porta #sy-email', { state: 'attached', timeout: 5000 }).catch(() => {});
   ok('Esci: toglie i libri da questo dispositivo e torna alla porta', (await localBooks(A)).length === 0 && (await A.locator('#porta #sy-email').count()) === 1
     && await A.evaluate(() => !localStorage.getItem('libreria-cloud') || !JSON.parse(localStorage.getItem('libreria-cloud')).uid), JSON.stringify(await localBooks(A)));
   ok('Esci: l\'obiettivo dell\'anno non passa al prossimo account', await A.evaluate(() => { const s = JSON.parse(localStorage.getItem('libreria-settings') || '{}'); return !s.goals || !Object.keys(s.goals).length; }));
@@ -157,7 +157,7 @@ async function porta(browser) {
   const testo = await U.locator('#porta').innerText().catch(() => '');
   ok('porta: chi non è invitato vede la schermata su invito, con il suo indirizzo', /Questa libreria è su invito\./.test(testo) && /ugo@example\.com non è tra gli invitati\. Chiedi a Diego di aggiungerti\./.test(testo), testo);
   await U.click('#porta >> text=Esci e usa un altro account');
-  await U.waitForSelector('#porta #sy-email', { timeout: 5000 }).catch(() => {});
+  await U.waitForSelector('#porta #sy-email', { state: 'attached', timeout: 5000 }).catch(() => {});
   ok('porta: «Esci e usa un altro account» torna alla schermata d\'accesso', (await U.locator('#porta #sy-email').count()) === 1);
   await U.close2();
 
@@ -206,7 +206,7 @@ async function porta(browser) {
   await L.evaluate(() => localStorage.setItem('libreria-diego-v1', JSON.stringify([{ id: 'loc1', title: 'Solo qui', author: 'X', status: 'da-leggere', added: 1, updated: 1 }])));
   await L.reload(); await L.waitForFunction(() => document.querySelector('#sy-google') && !document.querySelector('#sy-google').disabled, null, { timeout: 10000 }).catch(() => {});
   await L.click('#porta #sy-google'); await L.waitForFunction(() => /su invito\./.test(document.querySelector('#porta')?.innerText || ''), null, { timeout: 8000 }).catch(() => {});
-  await L.click('#porta >> text=Esci e usa un altro account'); await L.waitForSelector('#porta #sy-email', { timeout: 5000 }).catch(() => {});
+  await L.click('#porta >> text=Esci e usa un altro account'); await L.waitForSelector('#porta #sy-email', { state: 'attached', timeout: 5000 }).catch(() => {});
   ok('«non invitato» → Esci: i libri mai sincronizzati restano sul dispositivo', (await localBooks(L)).some(b => b.title === 'Solo qui'), JSON.stringify(await localBooks(L)));
   await L.close2();
   // I2: durante la prima sincronizzazione «Esci» aspetta (risposte del cloud rallentate)
@@ -271,7 +271,7 @@ async function profilo(browser) {
   const E = await pagina({ porta: true });
   await E.evaluate(() => localStorage.setItem('libreria-nome', 'Persona di prima')); await E.reload();
   await E.waitForFunction(() => !document.querySelector('#sy-link').disabled, null, { timeout: 10000 }).catch(() => {});
-  await E.fill('#porta #sy-email', 'diego@test.it'); await E.click('#porta #sy-link');
+  await E.click('#porta [data-vai=email]:visible'); await E.fill('#porta #sy-email', 'diego@test.it'); await E.click('#porta #sy-link');
   await E.fill('#porta #sy-paste', 'https://mylibrary-2ea05.firebaseapp.com/__/auth/action?mode=signIn&oobCode=abc'); await E.click('#porta #sy-paste-go');
   await E.waitForSelector('#nome-in', { timeout: 10000 }).catch(() => {});
   const chiesto = /Come ti chiami\?/.test(await E.locator('.sheet').innerText().catch(() => ''));

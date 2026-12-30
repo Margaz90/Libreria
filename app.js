@@ -3260,7 +3260,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     chiediNome: () => apriNome({ primaVolta: true }),
     accountLink: () => ACCOUNT_LINK
   };
-  const ACCOUNT_LINK = "Questo indirizzo è già collegato con il link via email: accedi con il link qui sotto.";
+  const ACCOUNT_LINK = "Questo indirizzo è già collegato con il link via email: accedi con quello.";
   // Contenuto dell'accesso (scheda «Accedi e sincronizza» e porta d'ingresso, v94): stessi campi e stessi pulsanti.
   function accessoModo() {
     // Nell'app installata su iPhone l'accesso con Google non torna all'app quando app e pagina di accesso stanno su siti diversi
@@ -3279,11 +3279,11 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       <div class="actions"><button class="btn" id="sy-paste-go" disabled>Accedi con il link</button></div>
       <div class="status-line" id="sy-status" aria-live="polite">Preparo l'accesso…</div>`;
   }
-  function collegaAccesso(root, { primaVolta = false } = {}) {
+  function collegaAccesso(root, { primaVolta = false, inviato = null } = {}) { // inviato(email): la porta passa a «Guarda la posta»
     const { aPagina, googleQui } = accessoModo();
     const st = msg => { $("#sy-status", root).textContent = msg; };
     const prepara = () => loadCloud().then(() => {
-      ["#sy-google", "#sy-link", "#sy-paste-go"].forEach(sel => { const b = $(sel, root); if (b) b.disabled = false; });
+      ["#sy-google", "#sy-link", "#sy-di-nuovo", "#sy-paste-go"].forEach(sel => { const b = $(sel, root); if (b) b.disabled = false; });
       st("");
     }).catch(() => {
       st(primaVolta && !navigator.onLine ? "Serve la connessione per entrare la prima volta." : "Non riesco a caricare il servizio. Controlla la connessione e riprova.");
@@ -3299,7 +3299,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         st(/account-exists-with-different-credential/.test(c) ? ACCOUNT_LINK
           : /popup-closed-by-user|cancelled-popup-request/.test(c) ? "Accesso annullato."
           : /network-request-failed/.test(c) ? "Nessuna connessione: riprova quando sei online."
-          : "Accesso non riuscito: " + spiega(e) + ". Puoi usare il link via email qui sotto.");
+          : "Accesso non riuscito: " + spiega(e) + ". Puoi usare il link via email.");
       });
     };
     $("#sy-link", root).onclick = () => {
@@ -3307,7 +3307,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       if (!/^\S+@\S+\.\S+$/.test(email)) { st("Scrivi un indirizzo email valido."); return; }
       st("Invio il link…");
       window.libreriaCloud.sendLink(email)
-        .then(() => { setCloudInfo({ lastEmail: email }); st("Link inviato a " + email + ". Nell'email tieni premuto il link, scegli «Copia» e incollalo qui sopra."); })
+        .then(() => { setCloudInfo({ lastEmail: email }); if (inviato) inviato(email); else st("Link inviato a " + email + ". Nell'email tieni premuto il link, scegli «Copia» e incollalo qui sopra."); })
         .catch(e => st("Non riesco a inviare il link: " + spiega(e) + "."));
     };
     $("#sy-paste-go", root).onclick = () => {
@@ -3331,8 +3331,63 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   // Porta d'ingresso (v94): sui siti dell'app si entra solo con l'accesso, e solo se invitati da Diego (o se è Diego).
   // Nei test si sceglie con window.libreriaPorta; su localhost resta spenta, così le altre prove non cambiano.
   const PORTA = typeof window.libreriaPorta === "boolean" ? window.libreriaPorta : SITO !== "altro"; // nei test: vero o falso a scelta
+  const INDIETRO = `<button class="indietro" type="button" data-vai="scelta">‹ Indietro</button>`;
+  // Link via email chiesto da poco (v116): per copiarlo si va alla posta e l'iPhone può ricaricare l'app, che si riapre su «Guarda la posta».
+  const LINK_KEY = "libreria-link";
+  const linkChiesto = () => { try { const l = JSON.parse(localStorage.getItem(LINK_KEY)); return l && l.email && Date.now() - l.at < 60 * 60e3 ? l.email : ""; } catch { return ""; } };
+  const segnaLink = email => { try { if (email) localStorage.setItem(LINK_KEY, JSON.stringify({ email, at: Date.now() })); else localStorage.removeItem(LINK_KEY); } catch {} };
+  // Porta un passo alla volta (v116): scelta → email → posta. I campi sono quelli della scheda «Accedi» (collegaAccesso).
+  function portaPassiHTML() {
+    const { googleQui } = accessoModo(), email = linkChiesto() || cloudInfo().lastEmail || "";
+    return `<section data-passo="scelta">
+        <h1 tabindex="-1">My<span class="rib" aria-hidden="true"></span>Library</h1>
+        <p class="sotto">I libri che hai letto, che stai leggendo e che leggerai.</p>
+        ${guidaHomeHTML("riga")}
+        ${googleQui ? `<button class="btn primary" id="sy-google" disabled>Accedi con Google</button>`
+          : `<p class="hint">Nell'app installata su iPhone, iOS non lascia completare l'accesso con Google: usa il link via email, con lo stesso indirizzo del tuo account Google.</p>`}
+        <button class="btn${googleQui ? "" : " primary"}" type="button" data-vai="email">Accedi con un link via email</button>
+      </section>${guidaHomeHTML("passo")}
+      <section data-passo="email" hidden>${INDIETRO}
+        <h2 tabindex="-1">Accedi via email</h2>
+        <p class="sotto">Ti mando un link: niente password.</p>
+        <div class="field"><label class="frase" for="sy-email">La tua email</label><input id="sy-email" type="email" autocomplete="email" inputmode="email" placeholder="tua@email.it" value="${esc(email)}"></div>
+        <button class="btn primary" id="sy-link" disabled>Invia il link</button>
+        <button class="btn ghost" id="sy-gia" type="button">Ho già ricevuto il link</button>
+      </section>
+      <section data-passo="posta" hidden>${INDIETRO.replace("scelta", "email")}
+        <h2 tabindex="-1">Guarda la posta</h2>
+        <p class="sotto">Apri l'email mandata a <b id="sy-a">${esc(email)}</b>. Tieni premuto il link, scegli «Copia» e incollalo qui. Non toccarlo: si aprirebbe un'altra pagina.</p>
+        <div class="field"><label class="frase" for="sy-paste">Il link dell'email</label><input id="sy-paste" type="url" autocomplete="off" placeholder="https://…"></div>
+        <button class="btn primary" id="sy-paste-go" disabled>Entra</button>
+        <button class="btn ghost" id="sy-di-nuovo" type="button" disabled>Non è arrivata? Invia di nuovo</button>
+      </section>
+      <div class="status-line" id="sy-status" aria-live="polite">Preparo l'accesso…</div>
+      <p class="hint porta-privacy">Si entra su invito. <a href="privacy.html" aria-label="Privacy: cosa salva l'app e dove">Privacy</a></p>`;
+  }
+  function collegaPorta(el) {
+    const st = msg => { $("#sy-status", el).textContent = msg; };
+    const mostra = passo => el.querySelectorAll("[data-passo]").forEach(s => { s.hidden = s.dataset.passo !== passo; });
+    const vai = passo => {
+      if (passo !== "posta") segnaLink("");
+      mostra(passo); if (!$("#sy-link", el).disabled) st(""); // finché il servizio si prepara, il messaggio resta
+      el.scrollTop = 0; scrollTo(0, 0);
+      $(`[data-passo=${passo}] [tabindex]`, el).focus({ preventScroll: true });
+    };
+    const posta = email => { segnaLink(email); $("#sy-a", el).textContent = email; vai("posta"); };
+    el.querySelectorAll("[data-vai]").forEach(b => { b.onclick = () => vai(b.dataset.vai); });
+    collegaAccesso(el, { primaVolta: true, inviato: email => {
+      const ancora = !$("[data-passo=posta]", el).hidden;
+      posta(email); if (ancora) st(`Link inviato di nuovo a ${email}. Se non lo vedi, guarda anche nello spam.`);
+    } });
+    $("#sy-di-nuovo", el).onclick = () => $("#sy-link", el).click();
+    $("#sy-gia", el).onclick = () => {
+      const email = $("#sy-email", el).value.trim();
+      if (/^\S+@\S+\.\S+$/.test(email)) posta(email); else st("Scrivi prima l'email a cui l'hai ricevuto.");
+    };
+    if (linkChiesto()) mostra("posta");
+  }
   // <solo-pwa> Guida «Aggiungi alla Home» (v116): serve solo finché MyLibrary si installa dal browser. In un'app vera non compare da sola:
-  // le pagine mostrate dentro un'app non hanno i segni di un browser. Per toglierla: questo blocco, le due chiamate a guidaHomeHTML e .guida-home in style.css.
+  // le pagine mostrate dentro un'app non hanno i segni di un browser. Per toglierla: questo blocco, le tre chiamate a guidaHomeHTML e .guida-home / .guida-passi in style.css.
   const guidaHome = (() => { // "ios" | "android": browser da cui si installa · "ios-home": app già sulla Home · "": niente da dire
     const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); // iPadOS si presenta come un Mac
     if (navigator.standalone === true) return ios ? "ios-home" : "";
@@ -3340,7 +3395,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     return ios ? (/Safari\//.test(ua) ? "ios" : "") : /Android/.test(ua) && !/; wv\)/.test(ua) ? "android" : "";
   })();
   let installa = null; // la richiesta di installazione che Chrome su Android mette da parte per noi
-  const aggiornaInstalla = fatto => document.querySelectorAll(".guida-home, .guida-passi").forEach(g => {
+  const aggiornaInstalla = fatto => document.querySelectorAll(".guida-passi").forEach(g => {
     const b = $(".installa", g), st = $(".installata", g);
     if (b) b.hidden = !installa;
     if (st && fatto) st.textContent = "Fatto: apri MyLibrary dalla Home.";
@@ -3354,12 +3409,14 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     });
   }
   const passiHome = () => guidaHome === "ios"
-    ? `<ol><li>Tocca <b>Condividi</b>. Se non lo vedi, tocca prima il pulsante <b>Altro</b> (i tre puntini).</li><li>Scegli <b>Aggiungi alla schermata Home</b>.</li><li>Lascia acceso <b>Apri come app web</b> e tocca <b>Aggiungi</b>.</li><li>Apri MyLibrary dalla Home ed <b>entra lì</b>.</li></ol>`
+    ? `<ol><li>Tocca <b>Condividi</b>. Se non lo vedi, tocca prima il pulsante <b>Altro</b> (i tre puntini).</li><li>Scegli <b>Aggiungi alla schermata Home</b>.</li><li>Lascia acceso <b>Apri come app web</b> e tocca <b>Aggiungi</b>.</li><li>Apri MyLibrary dalla Home ed <b>entra&nbsp;lì</b>.</li></ol>`
     : `<button class="btn installa" type="button"${installa ? "" : " hidden"}>Installa MyLibrary</button>
       <ol><li>Apri il menu del browser (i tre puntini).</li><li>Scegli <b>Aggiungi alla schermata Home</b> o <b>Installa</b>, e conferma.</li><li>Apri MyLibrary dalla Home.</li></ol><p class="installata" role="status"></p>`;
-  function guidaHomeHTML(dove) {
+  const ICO_CONDIVIDI = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15V4m0 0L8.5 7.5M12 4l3.5 3.5M7 11H5.5v9h13v-9H17"/></svg>`;
+  function guidaHomeHTML(dove) { // "riga" e "passo" per la porta, "aiuto" per «Come funziona»
     const installabile = guidaHome === "ios" || guidaHome === "android";
-    if (dove === "porta") return installabile ? `<div class="guida-home"><b>Prima mettila sulla Home</b><p>Si apre come un'app${guidaHome === "ios" ? ", e così entri una volta sola" : ""}.</p><details><summary>Mostrami come</summary>${passiHome()}</details></div>` : "";
+    if (dove === "riga") return installabile ? `<button class="guida-home" type="button" data-vai="home">${ICO_CONDIVIDI}<span><b>Prima mettila sulla Home</b><small>${guidaHome === "ios" ? "Così entri una volta sola" : "Si apre come un'app"}</small></span></button>` : "";
+    if (dove === "passo") return installabile ? `<section class="guida-passi" data-passo="home" hidden>${INDIETRO}<h2 tabindex="-1">Mettila sulla Home</h2><p class="sotto">Si apre come un'app${guidaHome === "ios" ? ", e così entri una volta sola" : ""}.</p>${passiHome()}</section>` : "";
     return guidaHome ? `<h3>MyLibrary sulla Home</h3>${installabile ? `<div class="guida-passi">${passiHome()}</div>` : ""}${guidaHome === "android" ? "" : `<p>Se togli MyLibrary dalla Home, i libri spariscono da questo telefono. Tornano quando rientri con lo stesso account: prima controlla che la nuvola in alto dica che è tutto salvato.</p>`}` : "";
   }
   // </solo-pwa>
@@ -3375,10 +3432,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <div class="actions"><button class="btn primary" id="porta-esci">Esci e usa un altro account</button></div>
         <p class="hint">Avevi iniziato a eliminare il tuo account? Puoi finire qui: <button class="btn danger" type="button" id="porta-elimina">Elimina il mio account</button></p>
         <div class="status-line" id="porta-st" aria-live="polite"></div></div>`
-      : `<div class="porta-box"><h1>My<span class="rib" aria-hidden="true"></span>Library</h1>
-        <p class="hint">Questa libreria è su invito: entra con il tuo account.</p>
-        ${guidaHomeHTML("porta")}${accessoHTML()}
-        <p class="hint porta-privacy"><a href="privacy.html">Cosa salva l'app e dove (privacy)</a></p></div>`;
+      : `<div class="porta-box">${portaPassiHTML()}</div>`;
+    if (tipo === "invito") segnaLink(""); // l'accesso è riuscito: il link non serve più
     if (tipo === "invito") { // v95: un'eliminazione a metà si finisce da qui (il cloud non risponde più, resta solo l'account)
       const pe = $("#porta-elimina", el);
       pe.onclick = () => {
@@ -3391,9 +3446,9 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       };
     }
     if (tipo === "invito") $("#porta-esci", el).onclick = () => loadCloud().then(c => c.esci({ soloAccount: true })).catch(() => { $("#porta-st", el).textContent = "Non riesco a uscire: controlla la connessione e riprova."; });
-    else collegaAccesso(el, { primaVolta: true });
+    else collegaPorta(el);
   }
-  function chiudiPorta() { const el = $("#porta"); if (el) el.remove(); document.body.classList.remove("in-porta"); }
+  function chiudiPorta() { segnaLink(""); const el = $("#porta"); if (el) el.remove(); document.body.classList.remove("in-porta"); }
   // «Esci» (v94): via dal dispositivo i dati di questo account (restano nel cloud), così un'altra persona non li vede né li riceve.
   function pulisciDispositivo({ soloAccount = false } = {}) {
     fermaLavori(); novita.provati.clear(); novita.senzaRisposta = false; state.googleDown = null; // i lavori in sottofondo dell'account che esce (Novità, copertine) non scrivono più
