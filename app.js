@@ -2519,7 +2519,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const seg = $(".seg", sheet);
     const s0 = $("#f-started", sheet), f0 = $("#f-finished", sheet), st0 = $("#f-status", sheet);
     const orig = esistente && s0 && f0 && st0 ? { st: st0.value, started: s0.value, finished: f0.value, auto: f0.dataset.auto, page: $("#f-page", sheet).value } : null;
-    if (orig) wireVolte(sheet, holder);
+    if (orig) wireVolte(sheet, holder, orig);
     if (orig) [s0, f0].forEach(el => el.addEventListener("change", () => { el.dataset.hand = "1"; })); // date scelte a mano: non le rimetto com'erano
     if (seg) {
       const sync = () => { const on = seg.querySelector('[aria-checked="true"]'); const ink = seg.querySelector(".seg-ink");
@@ -2554,7 +2554,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         if (orig) { // una rilettura riparte senza pagina
           const pg = $("#f-page", sheet), ril = btn.dataset.v === "in-lettura" && lettura.rilettura(holder, today());
           if (ril && pg) { pg.value = pg.dataset.orig = ""; pg.readOnly = false; } else if (pg && orig.st === "letto") { pg.value = pg.dataset.orig = orig.page; pg.readOnly = false; }
-          syncVolte(sheet, holder);
+          sheet.syncVolte();
         }
         syncYearRow(sheet); syncPage(sheet); syncPeriod(sheet);
         const vd = $("#f-verdict", sheet); if (vd) vd.textContent = verdict(holder.rating || 0, btn.dataset.v);
@@ -2571,23 +2571,40 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       const vd = $("#f-verdict", sheet); if (vd) vd.textContent = verdict(holder.rating, ($("#f-status", sheet) || { value: "letto" }).value);
     });
   }
-  // Elenco delle letture passate (v117): nella scheda, sotto le date. Cambiando stato mostra già come sarà dopo «Salva».
-  function syncVolte(sheet, b) {
+  // Elenco delle letture (v117): nella scheda, sotto le date, dalla più recente; per un Letto c'è anche quella attuale, con le date
+  // scritte sopra. Cambiando stato mostra già come sarà dopo «Salva». Ogni lettura finita si può togliere.
+  function syncVolte(sheet, b, nota = "") {
     const box = $("#f-volte", sheet); if (!box) return;
     const st = $("#f-status", sheet).value, passate = b.letture || [], ril = st === "in-lettura" && lettura.rilettura(b, today());
-    const righe = ril ? lettura.archivia(b) : passate, n = righe.length + (st === "letto" ? 1 : 0);
-    box.hidden = !righe.length;
-    box.innerHTML = righe.length ? `<h3>${st === "letto" ? `Letto ${n} volte` : `Già letto ${n === 1 ? "una volta" : n + " volte"}`}</h3><ul>${righe.map((x, i) => {
-      const q = quandoLetto(x), g = x.started && x.finished ? dayDiff(x.started, x.finished) + 1 : 0;
-      return `<li><span>${i ? `La ${i + 1}ª` : "La prima"}: ${esc(q)}</span><span class="gg">${g > 0 ? (g === 1 ? "1 giorno" : g + " giorni") : ""}</span>${i < passate.length ? `<button type="button" data-togli="${i}" aria-label="Togli la lettura: ${esc(q)}">✕</button>` : ""}</li>`;
-    }).reverse().join("")}</ul>` : "";
+    const righe = ril ? lettura.archivia(b) : [...passate], n = righe.length + (st === "letto" ? 1 : 0), elenco = righe.length > 0;
+    if (st === "letto") righe.push({ started: $("#f-started", sheet).value, finished: $("#f-finished", sheet).value, finishedYear: $("#f-year", sheet).value.trim() });
+    box.hidden = !elenco && !nota;
+    const html = (elenco ? `<h3>${st === "letto" ? `Letto ${n} volte` : `Già letto ${n === 1 ? "una volta" : n + " volte"}`}</h3><ul>${righe.map((x, i) => {
+      const q = quandoLetto(x), g = x.started && x.finished ? dayDiff(x.started, x.finished) + 1 : 0, nome = i ? `La ${i + 1}ª` : "La prima";
+      return `<li><span>${nome}: ${esc(q)}</span><span class="gg">${g > 0 ? (g === 1 ? "1 giorno" : g + " giorni") : ""}</span>${ril && i >= passate.length ? "" : `<button type="button" data-togli="${i}" aria-label="Togli la lettura: ${esc(q)} (${nome.toLowerCase()})">Togli</button>`}</li>`;
+    }).reverse().join("")}</ul>` : "") + (nota ? `<p class="hint" role="status">${nota}</p>` : "");
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
   }
-  function wireVolte(sheet, b) {
-    syncVolte(sheet, b);
-    $("#f-volte", sheet).onclick = e => {
-      const x = e.target.closest("[data-togli]"); if (!x) return;
-      b.letture = b.letture.filter((_, i) => i !== Number(x.dataset.togli)); if (!b.letture.length) delete b.letture; // si tiene con Salva
-      syncVolte(sheet, b); ($("#f-volte button", sheet) || $("h2", sheet)).focus({ preventScroll: true });
+  function wireVolte(sheet, b, orig) {
+    let nota = "";
+    sheet.syncVolte = () => syncVolte(sheet, b, nota); // la richiama syncPeriod, quando cambiano le date
+    sheet.syncVolte();
+    $("#f-volte", sheet).onclick = e => { // si tiene con Salva
+      const t = e.target.closest("[data-togli]"); if (!t) return;
+      const i = Number(t.dataset.togli), ultima = i === b.letture.length, x = ultima ? b.letture[i - 1] : null; // tolta quella attuale, torna attuale quella prima
+      b.letture = b.letture.filter((_, k) => k !== (ultima ? i - 1 : i)); if (!b.letture.length) delete b.letture;
+      nota = "Lettura tolta: tocca Salva per confermare.";
+      if (ultima) {
+        const s0 = $("#f-started", sheet), f0 = $("#f-finished", sheet);
+        ["started", "finished", "finishedYear", "finishedAuto"].forEach(k => delete b[k]);
+        Object.assign(b, x, { status: "letto" });
+        Object.assign(orig, { st: "letto", started: x.started || "", finished: x.finished || "", auto: undefined, page: b.pages || "" });
+        s0.value = s0.dataset.ok = orig.started; f0.value = f0.dataset.ok = orig.finished; f0.min = orig.started;
+        [s0, f0].forEach(el => { delete el.dataset.hand; delete el.dataset.auto; el.removeAttribute("aria-invalid"); });
+        $("#f-year", sheet).value = x.finishedYear || ""; $("#f-date-err", sheet).hidden = $("#f-date-est", sheet).hidden = true;
+        syncYearRow(sheet); syncPage(sheet); syncPeriod(sheet);
+      } else sheet.syncVolte();
+      const f = $("#f-volte button", sheet) || $("#s-save", sheet); f.focus({ preventScroll: true });
     };
   }
   // Coerenza delle date di lettura: né nel futuro, la fine non prima dell'inizio. `edited` dice quale campo si sta cambiando.
@@ -2651,6 +2668,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const ps = $("#f-psub", sheet); ps.textContent = sub; ps.hidden = !sub || st === "da-leggere";
     $("#f-pend-hint", sheet).hidden = st !== "in-lettura";
     $("#f-period-sr", sheet).textContent = r.sr + (st === "in-lettura" && sub ? " " + sub : "");
+    if (sheet.syncVolte) sheet.syncVolte();
     syncColophon(sheet);
   }
   // Colophon: dati del libro (dai campi della scheda) e chiusa «Finito di leggere…». Non c'è in Nuovo libro.

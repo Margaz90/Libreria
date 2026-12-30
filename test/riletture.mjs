@@ -224,6 +224,38 @@ async function stress(browser) {
   await w.close2();
 }
 
+// v117.2: anche l'ultima lettura si può togliere (chiesto da Diego dopo la prova)
+async function togliere(browser) {
+  const p = await newPage(browser), data = (id, v) => p.locator(id).evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+  const due = { ...LIBRI[0], started: iso(-9), finished: iso(-2), letture: [{ started: `${Y - 1}-03-01`, finished: `${Y - 1}-03-20` }] };
+  await metti(p, [due, { ...due, id: 't2', title: 'Senza data prima', letture: [{}] }, { ...due, id: 't3', title: 'Solo anno prima', letture: [{ finishedYear: 2019 }] }, { ...due, id: 't4', title: 'Quarto', status: 'in-lettura', finished: undefined, page: 30 }, LIBRI[1]]);
+  const righe = () => p.locator('#f-volte li').allInnerTexts(), togli = i => p.locator('#f-volte button').nth(i);
+  await scheda(p, 'r1');
+  ok('togliere: l\'elenco ha tutte le letture, l\'ultima in cima, ognuna con «Togli»', (await righe()).length === 2 && /^La 2ª/.test((await righe())[0]) && /^La prima/.test((await righe())[1]) && (await p.locator('#f-volte button').allInnerTexts()).every(t => t === 'Togli') && await p.locator('#f-volte button').count() === 2, j(await righe()));
+  ok('togliere: pulsanti da 44 px', (await p.locator('#f-volte button').evaluateAll(l => l.map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }))).every(x => x >= 43.9));
+  await data('#f-finished', iso(-1));
+  ok('togliere: l\'elenco segue la data corretta sopra', /9 giorni/.test((await righe())[0]), j(await righe()));
+  await togli(0).click();
+  ok('togliere l\'ultima: torna attuale quella di prima, con le sue date', await p.inputValue('#f-started') === `${Y - 1}-03-01` && await p.inputValue('#f-finished') === `${Y - 1}-03-20` && !(await righe()).length && await p.inputValue('#f-status') === 'letto');
+  ok('togliere: dice che si conferma con Salva', /Salva/.test(await volte(p)) && await p.locator('#f-volte [role=status]').count() === 1, await volte(p));
+  await p.locator('#s-close').click(); await p.waitForTimeout(250); await p.locator('.unsaved [data-u=drop]').click(); await p.waitForTimeout(250);
+  ok('togliere e scartare: non cambia nulla', (await libro(p, 'r1')).letture.length === 1 && (await libro(p, 'r1')).finished === iso(-2));
+  await scheda(p, 'r1'); await togli(0).click(); await salva(p); await finche(p, 'r1', '!b.letture'); let b = await libro(p, 'r1');
+  ok('togliere e salvare: una lettura sola, quella giusta, e niente «2×»', !b.letture && b.status === 'letto' && b.finished === `${Y - 1}-03-20` && b.started === `${Y - 1}-03-01` && b.page === 503 && await p.locator('#main [data-id=r1] .volte').count() === 0, j(b));
+  await scheda(p, 't2'); await togli(0).click(); await salva(p); await finche(p, 't2', '!b.letture'); b = await libro(p, 't2');
+  ok('togliere l\'ultima, quella prima senza date: resta Letto senza date inventate', b.status === 'letto' && !b.finished && !b.started && !b.finishedYear && !b.finishedAuto, j(b));
+  await scheda(p, 't3'); await togli(0).click(); await salva(p); await finche(p, 't3', '!b.letture'); b = await libro(p, 't3');
+  ok('togliere l\'ultima, quella prima con solo l\'anno: resta l\'anno', b.finishedYear === 2019 && !b.finished && !b.started, j(b));
+  await scheda(p, 't4');
+  ok('togliere durante una rilettura: solo le letture finite', (await righe()).length === 1 && await p.locator('#f-volte button').count() === 1);
+  await p.locator('.seg [data-v=letto]').click(); await togli(0).click(); await p.locator('.seg [data-v=in-lettura]').click();
+  ok('togliere, poi In lettura: la lettura rimasta non si perde', /Già letto una volta/.test(await volte(p)), await volte(p));
+  await salva(p); b = await libro(p, 't4');
+  ok('…e resta anche salvata', b.status === 'in-lettura' && b.letture?.length === 1 && b.letture[0].finished === `${Y - 1}-03-20` && b.started === iso(), j(b));
+  ok('togliere: nessun errore in console', !p.errs.length, p.errs.join(' / '));
+  await p.close2();
+}
+
 async function statistiche(browser) {
   const p = await newPage(browser);
   await metti(p, LIBRI);
@@ -290,5 +322,5 @@ async function cloudEBackup(browser) {
 
 export default async function run({ browser }) {
   try { pure(); } catch (e) { ok('riletture: funzioni pure', false, e.message); }
-  await Promise.all([gesti, dallaScheda, stress, statistiche, misure, cloudEBackup].map(f => f(browser))); // ognuno con le sue pagine; solo l'ultimo usa il cloud
+  await Promise.all([gesti, dallaScheda, togliere, stress, statistiche, misure, cloudEBackup].map(f => f(browser))); // ognuno con le sue pagine; solo l'ultimo usa il cloud
 }

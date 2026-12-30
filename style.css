@@ -981,4 +981,5 @@ body.in-porta { padding: 0; } /* sul computer il corpo lascia posto alla colonna
 .volte-l li { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
 .volte-l li span:first-child { flex: 1; min-width: 0; }
 .volte-l .gg { color: var(--muted); font-size: 14px; white-space: nowrap; }
-.volte-l button { flex: none; width: 44px; height: 44px; margin-right: -12px; border: 0; background: none; color: var(--muted); font-size: 14px; }
+.volte-l button { flex: none; min-width: 44px; height: 44px; padding: 0 0 0 6px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; text-align: right; }
+.volte-l .hint { margin: 6px 0 0; }

@@ -16,6 +16,6 @@
 - «Annulla la rilettura»: l'ultima lettura torna attuale, il libro torna Letto.
 - Obiettivo e Statistiche: ogni lettura nel suo anno. Totale, voti, autori e generi: il libro una volta. Pagine, mesi e giorni: per ogni lettura.
 
-**Cosa si vede.** Menu rapido di un Letto: «Rileggilo»; durante la rilettura «Annulla la rilettura». Scheda: «Letto 2 volte» con le letture passate e ✕ per toglierne una (vale con Salva). «2×» in cima al dorso e accanto alle stelle in Copertine. Il voto resta uno, si può cambiare.
+**Cosa si vede.** Menu rapido di un Letto: «Rileggilo»; durante la rilettura «Annulla la rilettura». Scheda: «Letto 2 volte» con tutte le letture e «Togli» su ognuna (vale con Salva; dopo la prova di Diego anche sull'ultima, che era l'errore più facile da fare). «2×» in cima al dorso e accanto alle stelle in Copertine. Il voto resta uno, si può cambiare.
 
 **Fuori.** Voto diverso per ogni lettura; aggiungere a mano una lettura passata; date delle letture passate modificabili.
