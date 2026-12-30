@@ -968,3 +968,16 @@ body.in-porta { padding: 0; } /* sul computer il corpo lascia posto alla colonna
 #porta .guida-passi li { position: relative; min-height: 28px; padding-left: 42px; counter-increment: passo; }
 #porta .guida-passi li + li { margin-top: 14px; }
 #porta .guida-passi li::before { content: counter(passo); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--title); color: var(--bg); font-size: 14px; font-weight: 600; }
+
+/* Riletture (v117): «2×» sul dorso e sulla copertina, elenco delle letture nella scheda */
+.volte { position: absolute; z-index: 3; top: 9px; left: 50%; transform: translateX(-50%); min-width: min(20px, calc(100% - 2px)); height: 17px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; background: #F4EAD8; color: #2F5457; font: 700 10.5px/17px -apple-system, "Segoe UI", sans-serif; text-align: center; pointer-events: none; }
+.spine.ril:not(.photo) { padding-top: 32px; }
+.card .volte { position: static; transform: none; min-width: 0; background: none; color: var(--title); font-size: 12.5px; }
+.spine .au { color: inherit; } /* la regola generica `.au` lo scuriva in chiaro */
+.volte-l { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.volte-l h3 { margin: 0; font-size: 15px; color: var(--title); }
+.volte-l ul { margin: 0; padding: 0; list-style: none; }
+.volte-l li { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+.volte-l li span:first-child { flex: 1; min-width: 0; }
+.volte-l .gg { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.volte-l button { flex: none; width: 44px; height: 44px; margin-right: -12px; border: 0; background: none; color: var(--muted); font-size: 14px; }

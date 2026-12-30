@@ -1,0 +1,205 @@
+// Riletture (v117): un libro solo che ricorda ogni lettura; ognuna conta nel suo anno, nell'obiettivo e nelle Statistiche.
+import { APP, API, ok, wait, newPage, localBooks, resetCloud, putDoc, toastText } from './lib.mjs';
+import { caricaRegole } from './regole.mjs';
+import { importa } from './funzioni.mjs';
+
+const j = JSON.stringify;
+const iso = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const Y = new Date().getFullYear();
+
+function pure() {
+  const { R } = caricaRegole(), { lettura: L, clean, tidy, computeStats } = R, O = '2026-10-31';
+  const letto = { id: 'a', title: 'T', author: 'A', genre: 'G', status: 'letto', started: '2025-03-01', finished: '2025-03-20', rating: 5, pages: 503, page: 503 };
+  const r = L.passa(letto, 'in-lettura', O);
+  ok('rilettura: la lettura di prima resta, si riparte da oggi e senza pagina', j(r.letture) === j([{ started: '2025-03-01', finished: '2025-03-20' }]) && r.started === O && !r.finished && r.page === undefined && r.rating === 5, j(r));
+  const f = L.passa(r, 'letto', '2026-11-20');
+  ok('rilettura finita: due letture con le loro date', f.finished === '2026-11-20' && f.started === O && f.letture.length === 1, j(f));
+  ok('terza lettura: la storia è in ordine', j(L.passa(f, 'in-lettura', '2027-01-02').letture.map(x => x.finished)) === j(['2025-03-20', '2026-11-20']));
+  ok('rilettura di un libro con solo l\'anno, e di uno senza date', j(L.passa({ status: 'letto', finishedYear: 2019 }, 'in-lettura', O).letture) === j([{ finishedYear: 2019 }]) && j(L.passa({ status: 'letto' }, 'in-lettura', O).letture) === j([{}]));
+  ok('passa non cambia il libro di partenza', letto.letture === undefined && f !== r);
+  const rip = L.passa({ ...letto, started: '2026-10-01', finished: O, finishedAuto: true }, 'in-lettura', O);
+  ok('ripensamento: un Letto messo oggi per sbaglio non diventa una rilettura', !rip.letture && rip.started === '2026-10-01', j(rip));
+  ok('Letto → Da leggere: le letture più vecchie restano', L.passa(f, 'da-leggere', O).letture.length === 1);
+  const an = L.annullaRilettura(r);
+  ok('annullaRilettura: torna com\'era', an.status === 'letto' && an.started === '2025-03-01' && an.finished === '2025-03-20' && an.page === 503 && !an.letture, j(an));
+  ok('annullaRilettura: senza letture passate non fa nulla', j(L.annullaRilettura({ status: 'in-lettura', page: 3 })) === j({ status: 'in-lettura', page: 3 }));
+
+  const c = clean({ title: 'T', status: 'letto', letture: [{ started: '2020-01-01', finished: '2020-02-01', finishedYear: 2020, x: 1 }, { finished: '<b>', finishedYear: 1700 }, null, 'ciao', { started: '2021-05-05', finished: '2021-01-01' }] });
+  ok('clean: letture solo con date valide, niente campi estranei', j(c.letture) === j([{ started: '2020-01-01', finished: '2020-02-01' }, {}, { finished: '2021-01-01' }]), j(c.letture));
+  ok('clean: letture vuote o storte spariscono', [[], 'x', {}, null, 5].every(l => clean({ title: 'T', letture: l }).letture === undefined));
+  ok('clean: al massimo 50 letture', clean({ title: 'T', letture: Array(500).fill({ finishedYear: 2000 }) }).letture.length === 50);
+  ok('tidy: applicato due volte non cambia nulla', j(tidy(tidy(f)).letture) === j(tidy(f).letture));
+
+  // Statistiche
+  const ora = new Date('2026-12-31T12:00'), altro = { id: 'b', title: 'B', author: 'A', status: 'letto', finished: '2025-06-01', rating: 3, pages: 100 };
+  const anno = (S, y) => S.anni.find(a => a.year === y);
+  let S = computeStats([r, altro], ora);
+  ok('Statistiche durante una rilettura: il 2025 non perde il libro', anno(S, 2025).count === 2 && S.sempre.read === 2 && !anno(S, 2026), j(S.anni.map(a => [a.year, a.count])));
+  S = computeStats([f, altro], ora);
+  ok('Statistiche: ogni lettura nel suo anno, il libro una volta sola nel totale', anno(S, 2025).count === 2 && anno(S, 2026).count === 1 && S.sempre.read === 2 && S.sempre.riletture === 1);
+  ok('Statistiche: pagine per ogni lettura, voti e titoli una volta sola', S.sempre.pages === 503 * 2 + 100 && S.sempre.ratings[5] === 1 && S.sempre.authors[0].count === 2 && S.sempre.genres[0].count === 1, j(S.sempre.pages));
+  ok('Statistiche: mesi e giorni per ogni lettura', S.sempre.monthsCount === 3 && S.sempre.days.count === 2 && S.sempre.days.fastest.days === 20 && S.sempre.days.slowest.days === 21, j(S.sempre.days));
+  const vecchio = anno(S, 2025).books.find(b => b.id === 'a');
+  ok('Statistiche: nella mensola del 2025 il libro ha le date del 2025', vecchio.finished === '2025-03-20' && !vecchio.letture, j(vecchio));
+  ok('racconto dell\'anno: solo le letture di quell\'anno', computeStats(anno(S, 2025).books, ora).sempre.monthsCount === 2 && computeStats(anno(S, 2025).books, ora).sempre.read === 2);
+  ok('Statistiche: due letture nello stesso anno contano due', anno(computeStats([{ ...f, letture: [{ finished: '2026-01-10' }] }], ora), 2026).count === 2);
+  S = computeStats([{ ...f, letture: [{}] }], ora);
+  ok('Statistiche: una vecchia lettura senza date non chiede l\'anno', S.noYear === 0 && S.sempre.riletture === 1);
+  ok('lettiNel: come le Statistiche', L.lettiNel([r, altro], 2025, '2026-12-31') === 2 && L.lettiNel([f, altro], 2026, '2026-12-31') === 1 && L.lettiNel([{ ...f, letture: [{ finished: '2026-01-10' }] }], 2026, '2026-12-31') === 2);
+
+  // Due dispositivi, serie, gusti
+  const base = { ...letto }, mio = { ...r }, un = R.unisciLibro({ ...letto, notes: 'da un altro' }, base, mio);
+  ok('unisciLibro: rilettura qui e note altrove, restano tutte e due', un.notes === 'da un altro' && un.letture.length === 1 && un.status === 'in-lettura', j(un));
+  ok('unisciLibro: si vede anche una lettura diversa con lo stesso numero di letture', R.unisciLibro({ ...f }, { ...f }, { ...f, letture: [{ finishedYear: 2001 }] }).letture[0].finishedYear === 2001);
+  const vol = (n, x) => ({ id: 'v' + n, title: 'Volume ' + n, author: 'A', series: 'S', seriesNo: String(n), ...x });
+  const nx = R.nextInSeries(vol(1, { status: 'letto' }), [vol(1, { status: 'letto' }), vol(2, { status: 'in-lettura', letture: [{ finishedYear: 2020 }] }), vol(3, { status: 'da-leggere' })]);
+  ok('serie: un volume che stai rileggendo non è «il prossimo»', nx && nx.book && nx.book.id === 'v3', j(nx));
+  const g = x => j(R.gustiDi([x, altro]));
+  ok('gusti: durante una rilettura l\'autore conta come prima', g(r).replace(/"ultimo":"[^"]*"/g, '') === g(letto).replace(/"ultimo":"[^"]*"/g, ''), g(r));
+  const T = R.quandoLetto;
+  ok('quandoLetto: testi delle letture passate', j([{ started: '2019-03-01', finished: '2019-03-20' }, { started: '2026-10-02', finished: '2026-11-15' }, { started: '2018-12-20', finished: '2019-01-05' }, { finished: '2020-05-01' }, { finishedYear: 2017 }, {}].map(T))
+    === j(['marzo 2019', 'ottobre – novembre 2026', 'dicembre 2018 – gennaio 2019', 'maggio 2020', '2017', 'senza data']), j([{ started: '2026-10-02', finished: '2026-11-15' }].map(T)));
+}
+
+const LIBRI = [
+  { id: 'r1', title: 'Il nome della rosa', author: 'Umberto Eco', status: 'letto', started: `${Y - 1}-03-01`, finished: `${Y - 1}-03-20`, rating: 5, pages: 503, page: 503, added: 1, updated: 1 },
+  { id: 'r2', title: 'Altro letto', author: 'B', status: 'letto', finished: `${Y - 1}-05-20`, rating: 3, pages: 200, added: 2, updated: 1 },
+  { id: 'r3', title: 'Riletto', author: 'C', status: 'letto', started: `${Y}-01-01`, finished: `${Y}-01-02`, rating: 4, pages: 300, added: 3, updated: 1, letture: [{ finishedYear: 2001 }, { started: '2010-04-01', finished: '2010-04-10' }] },
+];
+const metti = async (p, b, extra = {}) => { await p.goto(APP + '/'); await p.evaluate(([b, x]) => { localStorage.setItem('libreria-diego-v1', JSON.stringify(b)); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, [b, extra]); await p.reload(); await p.waitForSelector('#main [data-id]'); await p.waitForTimeout(250); };
+const libro = async (p, id) => (await localBooks(p)).find(x => x.id === id);
+const finche = (p, id, src) => p.waitForFunction(([id, src]) => { const b = JSON.parse(localStorage.getItem('libreria-diego-v1') || '[]').find(x => x.id === id); return b && new Function('b', 'return ' + src)(b); }, [id, src], { timeout: 4000 }).catch(() => {});
+const menu = async (p, id) => { await p.evaluate(() => scrollTo(0, 0)); await p.locator(`#main [data-id="${id}"]`).first().dispatchEvent('pointerdown', { clientX: 5, clientY: 5 }); await p.waitForSelector('.quick'); await p.waitForTimeout(150); };
+const scheda = async (p, id) => { await p.locator(`#main [data-id="${id}"], #hero [data-id="${id}"]`).first().click(); await p.waitForSelector('#f-period'); await p.waitForTimeout(250); };
+const salva = async p => { await p.locator('#s-save').click(); await p.waitForTimeout(700); };
+const volte = p => p.locator('#f-volte').innerText().catch(() => '');
+const anello = async p => (await p.locator('#tally .goal-txt').textContent()).replace(/\s+/g, ' ');
+
+async function gesti(browser) {
+  const p = await newPage(browser);
+  await metti(p, LIBRI, { 'libreria-settings': j({ goals: { [Y]: 10 } }) });
+  ok('scaffale: «3×» sul libro letto tre volte, niente sugli altri', await p.locator('#main [data-id=r3] .volte').innerText() === '3×' && await p.locator('#main .volte').count() === 1);
+  ok('scaffale: VoiceOver dice quante volte', /letto 3 volte/.test(await p.locator('#main [data-id=r3]').getAttribute('aria-label')));
+  ok('obiettivo prima: 1', /\b1 di 10\b/.test(await anello(p)), await anello(p));
+  await menu(p, 'r1');
+  ok('menu di un Letto: «Rileggilo»', await p.locator('.quick [data-st=in-lettura]').innerText() === 'Rileggilo' && await p.locator('.quick [data-annulla-ril]').count() === 0);
+  await p.locator('.quick [data-st=in-lettura]').click(); await finche(p, 'r1', "b.status === 'in-lettura'");
+  let b = await libro(p, 'r1');
+  ok('«Rileggilo»: parte da oggi e da zero, con la lettura di prima', b.started === iso() && !b.page && b.letture[0].finished === `${Y - 1}-03-20`, j(b));
+  await p.locator('.toast button', { hasText: 'Annulla' }).click(); await finche(p, 'r1', "b.status === 'letto'"); b = await libro(p, 'r1');
+  ok('«Rileggilo» e «Annulla»: tutto com\'era', b.finished === `${Y - 1}-03-20` && b.started === `${Y - 1}-03-01` && !b.letture && b.page === 503, j(b));
+
+  await menu(p, 'r1'); await p.locator('.quick [data-st=in-lettura]').click(); await finche(p, 'r1', "b.status === 'in-lettura'"); await p.waitForTimeout(400);
+  const st = await p.evaluate(y => window.libreriaStats.compute(JSON.parse(localStorage.getItem('libreria-diego-v1')), new Date()).anni.find(a => a.year === y).count, Y - 1);
+  ok('durante la rilettura l\'anno scorso ha ancora 2 libri', st === 2, String(st));
+  await menu(p, 'r1').catch(() => {});
+  if (!await p.locator('.quick').count()) { await p.locator('#hero [data-id=r1]').first().dispatchEvent('pointerdown', { clientX: 5, clientY: 5 }); await p.waitForSelector('.quick'); }
+  ok('menu durante la rilettura: «Annulla la rilettura»', await p.locator('.quick [data-annulla-ril]').isVisible() && (await p.locator('.quick [data-annulla-ril]').boundingBox()).height >= 44);
+  await p.locator('.quick [data-annulla-ril]').click(); await finche(p, 'r1', "b.status === 'letto'"); b = await libro(p, 'r1');
+  ok('«Annulla la rilettura»: di nuovo tra i Letti con le date di prima', b.finished === `${Y - 1}-03-20` && !b.letture, j(b));
+  await p.locator('.toast button', { hasText: 'Annulla' }).click(); await finche(p, 'r1', "b.status === 'in-lettura'"); b = await libro(p, 'r1');
+  ok('…e anche questo si annulla', b.status === 'in-lettura' && b.letture.length === 1, j(b));
+
+  await scheda(p, 'r1');
+  ok('scheda durante la rilettura: «Già letto una volta»', /Già letto una volta/.test(await volte(p)) && new RegExp(`marzo ${Y - 1}`).test(await volte(p)), await volte(p));
+  await p.locator('.seg [data-v=letto]').click();
+  ok('scheda: toccando Letto diventa «Letto 2 volte»', /Letto 2 volte/.test(await volte(p)), await volte(p));
+  await salva(p); await finche(p, 'r1', "b.status === 'letto'"); b = await libro(p, 'r1');
+  ok('rilettura finita dalla scheda: due letture', b.finished === iso() && b.letture.length === 1, j(b));
+  ok('obiettivo: la rilettura conta', /\b2 di 10\b/.test(await anello(p)), await anello(p));
+  ok('scaffale: compare «2×»', await p.locator('#main [data-id=r1] .volte').innerText() === '2×');
+  ok('riletture: nessun errore in console', !p.errs.length, p.errs.join(' / '));
+  await p.close2();
+}
+
+async function dallaScheda(browser) {
+  const p = await newPage(browser);
+  await metti(p, LIBRI);
+  await scheda(p, 'r2');
+  ok('scheda di un libro letto una volta: niente elenco', !await p.locator('#f-volte').isVisible());
+  await p.locator('.seg [data-v=in-lettura]').click();
+  ok('scheda: passando a In lettura si vede subito la lettura di prima, e pagina vuota', /Già letto una volta/.test(await volte(p)) && await p.inputValue('#f-page') === '', await volte(p));
+  await p.locator('.seg [data-v=letto]').click();
+  ok('scheda: tornando a Letto tutto com\'era', !await p.locator('#f-volte').isVisible() && await p.inputValue('#f-finished') === `${Y - 1}-05-20`);
+  await p.locator('.seg [data-v=in-lettura]').click(); await p.fill('#f-page', '12'); await salva(p); await finche(p, 'r2', "b.status === 'in-lettura'");
+  let b = await libro(p, 'r2');
+  ok('scheda: rilettura salvata come dal menu, con la pagina scritta', b.letture.length === 1 && b.letture[0].finished === `${Y - 1}-05-20` && b.page === 12 && b.started === iso(), j(b));
+
+  await scheda(p, 'r3');
+  const t = await volte(p);
+  ok('scheda: tre letture, dalla più recente', /Letto 3 volte/.test(t) && t.indexOf('aprile 2010') < t.indexOf('2001') && t.indexOf('aprile 2010') > 0 && /10 giorni/.test(t), t);
+  const x = p.locator('#f-volte button').last(), box = await x.boundingBox();
+  ok('scheda: «Togli» da 44 px, con il nome della lettura', box.height >= 43.9 && box.width >= 43.9 && /Togli la lettura: 2001/.test(await x.getAttribute('aria-label')), j(box));
+  await x.click();
+  ok('scheda: tolta una lettura, restano due', /Letto 2 volte/.test(await volte(p)) && !/2001/.test(await volte(p)), await volte(p));
+  await p.locator('#s-close').click(); await p.waitForTimeout(250);
+  ok('chiudendo senza salvare chiede prima', await p.locator('.unsaved').count() === 1);
+  await p.locator('.unsaved [data-u=drop]').click(); await p.waitForTimeout(250);
+  ok('scarta: le tre letture ci sono ancora', (await libro(p, 'r3')).letture.length === 2);
+  await scheda(p, 'r3'); await p.locator('#f-volte button').last().click(); await salva(p); await finche(p, 'r3', 'b.letture.length === 1');
+  ok('salva: la lettura tolta non c\'è più e il numero scende', (await libro(p, 'r3')).letture.length === 1 && await p.locator('#main [data-id=r3] .volte').innerText() === '2×');
+  ok('scheda: nessun errore in console', !p.errs.length, p.errs.join(' / '));
+  await p.close2();
+}
+
+async function statistiche(browser) {
+  const p = await newPage(browser);
+  await metti(p, LIBRI);
+  await p.locator('#dock [data-view=stats]').click(); await p.waitForSelector('.stats-lede');
+  const t = await p.locator('.stats-lede').innerText();
+  ok('Statistiche: la frase dice libri e riletture', /3 libri/.test(t) && /2 riletture/.test(t), t);
+  await p.locator('#ys-more').click(); await p.waitForTimeout(200);
+  ok('Statistiche: il libro è sulla mensola di ogni anno in cui l\'hai letto', await p.locator('.ys[data-year="2001"] [data-id=r3]').count() === 1 && await p.locator('.ys[data-year="2010"] [data-id=r3]').count() === 1 && await p.locator(`.ys[data-year="${Y}"] [data-id=r3]`).count() === 1);
+  await p.locator('.ys[data-year="2010"] [data-id=r3]').click(); await p.waitForSelector('#f-period');
+  ok('Statistiche: da una vecchia mensola si apre la scheda vera', /Letto 3 volte/.test(await volte(p)));
+  ok('Statistiche: nessun errore in console', !p.errs.length, p.errs.join(' / '));
+  await p.close2();
+}
+
+async function misure(browser) {
+  await Promise.all([[320, 568, false], [360, 780, true], [390, 844, false], [1366, 860, false]].map(async ([w, h, dark]) => {
+    const p = await newPage(browser, { width: w, height: h, dark });
+    await metti(p, LIBRI);
+    const so = await p.evaluate(() => { const s = document.querySelector('#main [data-id=r3]'), v = s.querySelector('.volte').getBoundingClientRect(), t = s.querySelector('.t').getBoundingClientRect(), r = s.getBoundingClientRect(); return { copre: v.bottom > t.top + 0.5, fuori: v.left < r.left - 0.5 || v.right > r.right + 0.5 }; });
+    ok(`${w}x${h} ${dark ? 'scuro' : 'chiaro'}: «3×» non copre il titolo e sta nel dorso`, !so.copre && !so.fuori, j(so));
+    ok(`${w}x${h}: il cognome sul dorso ha il colore del titolo`, await p.evaluate(() => { const c = q => getComputedStyle(document.querySelector('#main [data-id=r1] ' + q)).color; return c('.au') === c('.t'); }));
+    await p.locator('.viewsw:visible [data-mode=copertine]').first().click(); await p.waitForSelector('#main .card[data-id=r3]');
+    const cop = await p.evaluate(() => { const c = document.querySelector('#main .card[data-id=r3]'), v = c.querySelector('.volte').getBoundingClientRect(), k = c.querySelector('.cover').getBoundingClientRect(), s = c.querySelector('.stars').getBoundingClientRect(), r = c.getBoundingClientRect(); return { sotto: v.top >= k.bottom, accanto: v.left >= s.right && v.right <= r.right }; });
+    ok(`${w}x${h}: in Copertine «3×» sta accanto alle stelle`, cop.sotto && cop.accanto, j(cop));
+    await scheda(p, 'r3');
+    ok(`${w}x${h}: scheda senza scorrimento orizzontale`, await p.evaluate(() => { const s = document.querySelector('.sheet'); return s.scrollWidth <= s.clientWidth && document.documentElement.scrollWidth <= innerWidth; }) && !p.errs.length, p.errs.join());
+    await p.close2();
+  }));
+}
+
+async function cloudEBackup(browser) {
+  resetCloud(); const now = Date.now();
+  LIBRI.forEach(b => { const { id, ...d } = b; putDoc('users/u1/books/' + id, { ...d, updated: now, hasSpine: false, deleted: false }); });
+  const dev = async () => { const p = await newPage(browser, { init: { fn: () => localStorage.setItem('fake-name', 'Prova') } }); await p.goto(APP + '/'); await p.waitForTimeout(300);
+    await p.locator('.dock .more').click(); await p.locator('[data-m=sync]').click(); await p.waitForFunction(() => !document.querySelector('#sy-google').disabled, null, { timeout: 15000 }); await p.locator('#sy-google').click(); await wait(async () => (await localBooks(p)).length === 3, 15000).catch(() => {}); await p.waitForTimeout(300); return p; };
+  const A = await dev(), B = await dev();
+  ok('cloud: le letture arrivano sul dispositivo', j((await libro(B, 'r3')).letture) === j(LIBRI[2].letture), j(await libro(B, 'r3')));
+  await menu(A, 'r1'); await A.locator('.quick [data-st=in-lettura]').click();
+  await wait(async () => (await libro(B, 'r1'))?.status === 'in-lettura', 8000).catch(() => {});
+  const b = await libro(B, 'r1');
+  ok('cloud: la rilettura arriva sull\'altro dispositivo con la lettura di prima', b.status === 'in-lettura' && b.letture?.[0]?.finished === `${Y - 1}-03-20`, j(b));
+  const doc = (await (await fetch(API + '/doc?path=' + encodeURIComponent('users/u1/books/r1'))).json()).data;
+  ok('cloud: nel documento ci sono le letture', doc.letture?.length === 1, j(doc));
+  await scheda(A, 'r3'); await A.locator('#f-volte button').last().click(); await salva(A);
+  await wait(async () => (await libro(B, 'r3'))?.letture?.length === 1, 8000).catch(() => {});
+  ok('cloud: tolta una lettura, l\'altro dispositivo aggiorna libro e numero', (await libro(B, 'r3')).letture.length === 1 && await B.locator('#main [data-id=r3] .volte').innerText() === '2×');
+  ok('cloud: nessun errore in console', !A.errs.length && !B.errs.length, [...A.errs, ...B.errs].join(' / '));
+  await A.close2(); await B.close2();
+
+  const p = await newPage(browser); await metti(p, [LIBRI[1]]);
+  await importa(p, LIBRI); const r3 = (await localBooks(p)).find(x => x.title === 'Riletto');
+  ok('backup: le letture tornano', j(r3.letture) === j(LIBRI[2].letture), j(r3));
+  await importa(p, [{ title: 'Riletto', author: 'C', isbn: '9788804668237' }], true);
+  ok('import «aggiorna»: un file senza letture non le toglie', (await localBooks(p)).find(x => x.title === 'Riletto').letture?.length === 2);
+  await p.close2();
+}
+
+export default async function run({ browser }) {
+  try { pure(); } catch (e) { ok('riletture: funzioni pure', false, e.message); }
+  await Promise.all([gesti, dallaScheda, statistiche, misure, cloudEBackup].map(f => f(browser))); // ognuno con le sue pagine; solo l'ultimo usa il cloud
+}

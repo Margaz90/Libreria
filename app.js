@@ -10,7 +10,7 @@
   const STATUS = { "in-lettura": "In lettura", "letto": "Letti", "da-leggere": "Da leggere", "desiderato": "Lista dei desideri" };
   // <regole>
   const STATUS_ONE = { "in-lettura": "In lettura", "letto": "Letto", "da-leggere": "Da leggere", "desiderato": "Desiderato" };
-  const FIELDS = ["title", "author", "year", "pages", "genre", "status", "rating", "started", "finished", "finishedYear", "notes", "quote", "callNo", "synopsis", "color", "isbn", "cover", "noCover", "spine", "spineRatio", "page", "pageStep", "coverManual", "added", "updated", "spineAt", "series", "seriesNo", "seriesNext", "seriesManual", "finishedAuto"];
+  const FIELDS = ["title", "author", "year", "pages", "genre", "status", "rating", "started", "finished", "finishedYear", "notes", "quote", "callNo", "synopsis", "color", "isbn", "cover", "noCover", "spine", "spineRatio", "page", "pageStep", "coverManual", "added", "updated", "spineAt", "series", "seriesNo", "seriesNext", "seriesManual", "finishedAuto", "letture"];
   // </regole>
   const GENRES_EN = { "Fiction": "Narrativa", "Biography & Autobiography": "Biografia", "History": "Storia", "Science": "Scienza", "Juvenile Fiction": "Ragazzi", "Young Adult Fiction": "Ragazzi", "True Crime": "True crime", "Poetry": "Poesia", "Philosophy": "Filosofia", "Business & Economics": "Economia", "Travel": "Viaggi", "Psychology": "Psicologia", "Comics & Graphic Novels": "Fumetti", "Cooking": "Cucina", "Religion": "Religione", "Political Science": "Politica", "Self-Help": "Crescita personale", "Social Science": "Scienze sociali", "Literary Criticism": "Saggistica", "Music": "Musica", "Sports & Recreation": "Sport", "Art": "Arte", "Drama": "Teatro" };
 
@@ -218,6 +218,16 @@
     if (!out.series) { delete out.seriesNo; delete out.seriesNext; }
     if (out.seriesManual !== true) delete out.seriesManual;
     if (out.finishedAuto !== true || !out.finished) delete out.finishedAuto; // fine messa dall'app (oggi o stima): la sostituisce la stima dall'inizio
+    // Letture passate (v117), dalla più vecchia: solo date valide. Una lettura senza date resta come {}: conta nel totale.
+    if (out.letture !== undefined) {
+      const l = (Array.isArray(out.letture) ? out.letture : []).filter(x => x && typeof x === "object" && !Array.isArray(x)).slice(-50).map(x => {
+        const d = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v), n = {}, y = Number(x.finishedYear);
+        if (d(x.started) && !(d(x.finished) && x.finished < x.started)) n.started = x.started;
+        if (d(x.finished)) n.finished = x.finished; else if (Number.isInteger(y) && y >= 1900 && y <= new Date().getFullYear()) n.finishedYear = y;
+        return n;
+      });
+      if (l.length) out.letture = l; else delete out.letture;
+    }
     out.rating = Math.max(0, Math.min(5, Number(out.rating) || 0));
     if (!out.added) out.added = Date.now();
     return out;
@@ -229,15 +239,32 @@
     // Il libro dopo il passaggio allo stato `st`.
     passa(b, st, oggi) {
       const nb = { ...b, status: st };
+      const ril = st === "in-lettura" && lettura.rilettura(b, oggi);
+      if (ril) { nb.letture = lettura.archivia(b); delete nb.finished; delete nb.finishedYear; delete nb.page; } // la lettura di prima resta, si riparte da zero
       if (st !== b.status) {
         // A Letto: la data di oggi (messa dall'app), mai se si conosce già la fine o l'anno.
         if (st === "letto" && !nb.finished && !nb.finishedYear) { nb.finished = oggi; nb.finishedAuto = true; }
         // A In lettura: una rilettura riparte da oggi; un libro nuovo da oggi se non ha già un inizio.
-        if (st === "in-lettura" && (b.status === "letto" || !nb.started)) nb.started = oggi;
+        if (st === "in-lettura" && (ril || !nb.started)) nb.started = oggi;
       }
       if (st === "letto" && Number(nb.pages) > 0) nb.page = Number(nb.pages); // letto = tutte le pagine
       return lettura.sistema(nb);
     },
+    // Riletture (v117): un Letto rimesso In lettura è una rilettura, tranne se l'app l'ha segnato finito proprio oggi (un ripensamento).
+    rilettura: (b, oggi) => b.status === "letto" && !(b.finishedAuto && b.finished === oggi),
+    archivia: b => { const x = {}; for (const k of ["started", "finished", "finishedYear"]) if (b[k]) x[k] = b[k]; return [...(b.letture || []), x]; },
+    annullaRilettura(b) {
+      if (b.status === "letto" || !(b.letture || []).length) return b;
+      const nb = { ...b, status: "letto", letture: b.letture.slice(0, -1) };
+      delete nb.started; delete nb.finished; delete nb.finishedYear; delete nb.finishedAuto;
+      Object.assign(nb, b.letture[b.letture.length - 1]);
+      if (!nb.letture.length) delete nb.letture;
+      if (Number(nb.pages) > 0) nb.page = Number(nb.pages);
+      return lettura.sistema(nb);
+    },
+    giaLetto: b => b.status === "letto" || (b.letture || []).length > 0,
+    // Quante letture finite in un anno, riletture comprese (obiettivo): come le Statistiche.
+    lettiNel: (books, anno, oggi) => books.reduce((t, b) => t + [b, ...(b.letture || []).map(x => ({ ...x, status: "letto" }))].filter(x => lettura.annoLetto(x, oggi) === anno).length, 0),
     // Coerenza: fine, anno e fine automatica solo per un libro letto (mai fine e anno insieme); un letto con una pagina
     // scritta ha letto tutte le pagine (senza pagina scritta resta senza: la scheda mostra comunque il totale).
     sistema(b) {
@@ -262,9 +289,9 @@
   // v113: Salva da una scheda mentre il libro è cambiato altrove (altro dispositivo, lavori in sottofondo): `ora` è il libro
   // di adesso, `base` la scheda com'era all'apertura, `mio` com'è ora. Restano le modifiche di `ora`, più quelle fatte nella
   // scheda. I campi che vanno insieme (stato e date, serie, copertina, foto) si prendono tutti dalla stessa parte.
-  const INSIEME = [["status", "started", "finished", "finishedYear", "finishedAuto"], ["series", "seriesNo", "seriesNext", "seriesManual"], ["cover", "noCover", "coverManual"], ["spine", "spineRatio", "spineAt"]];
+  const INSIEME = [["status", "started", "finished", "finishedYear", "finishedAuto", "letture"], ["series", "seriesNo", "seriesNext", "seriesManual"], ["cover", "noCover", "coverManual"], ["spine", "spineRatio", "spineAt"]];
   function unisciLibro(ora, base, mio) {
-    const val = v => (v === undefined || v === null || v === false || v === 0 ? "" : String(v)), out = { ...ora };
+    const val = v => (v === undefined || v === null || v === false || v === 0 ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)), out = { ...ora };
     const soli = FIELDS.filter(k => k !== "added" && k !== "updated" && !INSIEME.some(g => g.includes(k))).map(k => [k]);
     for (const g of [...INSIEME, ...soli]) {
       if (!g.some(k => val(base[k]) !== val(mio[k]))) continue;
@@ -275,8 +302,8 @@
   // </regole>
   // Campi che spostano un libro (scaffale, ordine, filtro): se cambiano si ridisegna, altrimenti basta il suo dorso.
   // Un solo elenco per l'app e per il cloud (libreriaHost.moved); la serie conta solo nell'ordine Autore o con una ricerca attiva.
-  const SPOSTA = ["status", "title", "author", "rating", "finished", "started", "added", "genre", "pages"];
-  const nz = v => (v === undefined || v === null || v === "" ? null : v);
+  const SPOSTA = ["status", "title", "author", "rating", "finished", "started", "added", "genre", "pages", "letture"];
+  const nz = v => (v === undefined || v === null || v === "" ? null : typeof v === "object" ? JSON.stringify(v) : v);
   const sposta = (a, b) => [...SPOSTA, ...(state.sort === "autore" || state.q ? ["series", "seriesNo"] : [])].some(k => nz(a[k]) !== nz(b[k])); // la ricerca guarda anche la serie
   // Unico modo di salvare un libro (v77): il libro passato sostituisce quello salvato (un campo assente sparisce),
   // passa da formato e regole della lettura (tidy), prende un `updated` nuovo, si scrive sul dispositivo e va al cloud.
@@ -415,7 +442,7 @@
       if (k) {
         const a = A.get(k) || { nome: nomeAutore(b.author), chiave: k, punti: 0, letti: 0, libri: 0, somma: 0, votati: 0, migliore: null, ultimo: "" };
         if (b.status !== "desiderato") a.libri++;
-        if (b.status === "letto") {
+        if (lettura.giaLetto(b)) {
           a.letti++; if (r > 0) { a.somma += r; a.votati++; }
           a.punti += r >= 5 ? 3 : r === 4 ? 2 : r === 3 ? 1 : 0;
           if (r > 0 && (!a.migliore || r > a.migliore.rating)) a.migliore = { title: b.title, rating: r };
@@ -424,7 +451,7 @@
         A.set(k, a);
       }
       const g = String(b.genre || "").trim();
-      if (b.status === "letto" && r >= 3 && g) { const gk = g.toLowerCase(), x = G.get(gk) || { nome: g, n: 0 }; x.n++; G.set(gk, x); }
+      if (lettura.giaLetto(b) && r >= 3 && g) { const gk = g.toLowerCase(), x = G.get(gk) || { nome: g, n: 0 }; x.n++; G.set(gk, x); }
     }
     const autori = [...A.values()].filter(a => a.punti > 0 && !(a.votati && a.somma / a.votati < 3))
       .sort((x, y) => y.punti - x.punti || y.ultimo.localeCompare(x.ultimo)).slice(0, 15)
@@ -484,7 +511,7 @@
   function novitaDa(risultati, books, oggi, lingua, gusti) {
     const BOX = /\b(cofanetto|box|collection|antologia|omnibus)\b/i;
     const isoOk2 = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + "T12:00")) && new Date(d + "T12:00").toISOString().slice(0, 10) === d;
-    const tuoi = new Map(); (books || []).forEach(b => { const k = chiaveAutore(b.author); if (k && b.status !== "desiderato") tuoi.set(k, (tuoi.get(k) || false) || b.status === "letto"); });
+    const tuoi = new Map(); (books || []).forEach(b => { const k = chiaveAutore(b.author); if (k && b.status !== "desiderato") tuoi.set(k, (tuoi.get(k) || false) || lettura.giaLetto(b)); });
     const validi = (risultati || []).filter(r => r && String(r.title || "").trim() && String(r.author || "").trim() && !BOX.test(r.title))
       .map(r => ({ ...r, uscita: isoOk2(String(r.uscita || "")) ? r.uscita : "", voti: (r.voti || []).slice(), lingua: linguaNov(r) || lingua }));
     const perAutore = new Map(); validi.forEach(h => { const k = chiaveM(h.author); if (!perAutore.has(k)) perAutore.set(k, []); perAutore.get(k).push(h); });
@@ -1497,9 +1524,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
 
   function renderTally() {
-    const read = state.books.filter(b => b.status === "letto");
     const y = new Date().getFullYear();
-    const t = today(), done = read.filter(b => lettura.annoLetto(b, t) === y).length; // come le Statistiche
+    const t = today(), done = lettura.lettiNel(state.books, y, t); // come le Statistiche
     const goal = (getSet().goals || {})[y] || 0;
     const pct = goal ? Math.min(1, done / goal) : 0;
     const C = 2 * Math.PI * 19;
@@ -1587,12 +1613,16 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   const STALE = "periodo di lettura da aggiornare";
   const staleText = b => needsDates(b) && senzaVoto(b) ? "periodo di lettura e voto da aggiornare" : senzaVoto(b) ? "voto da aggiungere" : STALE;
   const badgeHTML = b => daAggiornare(b) ? `<i class="badge" aria-hidden="true"></i>` : ""; // v99: pallino senza «!», il dettaglio è nella scheda
+  // Letto più volte (v117): «2×» in cima al dorso, accanto alle stelle in Copertine.
+  const nVolte = b => b.status === "letto" && b.letture ? b.letture.length + 1 : 0;
+  const volteHTML = b => nVolte(b) ? `<i class="volte" aria-hidden="true">${nVolte(b)}×</i>` : "";
+  const volteAria = b => nVolte(b) ? `, letto ${nVolte(b)} volte` : "";
   function spineHTML(b, tag = "button", dim) { // dim: { w (%), h (px) } per le mensole delle Statistiche
     const p = Math.min(Number(b.pages) || 280, 900);
     const h = dim ? dim.h : Math.round(132 + p / 900 * 72);
     let w = dim ? dim.w : Math.round(26 + p / 900 * 24) + "px";
-    const attrs = tag === "button" ? `data-id="${esc(b.id)}" aria-label="${esc(b.title)}${dim ? ", " : " di "}${esc(b.author || "")}${serAria(b)}${!dim && daAggiornare(b) ? ", " + staleText(b) : ""}"` : `aria-hidden="true"`;
-    const stale = !dim && tag === "button" && daAggiornare(b), sno = snoHTML(b), bd = (stale ? badgeHTML(b) : "") + sno, ser = sno ? " ser" : "";
+    const attrs = tag === "button" ? `data-id="${esc(b.id)}" aria-label="${esc(b.title)}${dim ? ", " : " di "}${esc(b.author || "")}${serAria(b)}${dim ? "" : volteAria(b)}${!dim && daAggiornare(b) ? ", " + staleText(b) : ""}"` : `aria-hidden="true"`;
+    const stale = !dim && tag === "button" && daAggiornare(b), sno = snoHTML(b), bd = (stale ? badgeHTML(b) : "") + sno + (dim ? "" : volteHTML(b)), ser = (sno ? " ser" : "") + (!dim && nVolte(b) ? " ril" : "");
     const last = String(b.author || "").trim().split(/\s+/).pop() || "";
     if (b.spine) {
       if (b.spineRatio && !dim) w = Math.max(16, Math.min(80, Math.round(h * b.spineRatio))) + "px";
@@ -1706,7 +1736,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   function fillNext(sheet) { sheet.innerHTML = nextHTML(nextList(), "h2"); wireNext(sheet, true); }
   // «Inizia» con Annulla: rimette i campi di lettura com'erano prima (assenti restano assenti).
-  const NX_FIELDS = ["status", "started", "finished", "finishedYear", "finishedAuto", "page", "pageStep"];
+  const NX_FIELDS = ["status", "started", "finished", "finishedYear", "finishedAuto", "letture", "page", "pageStep"];
   function startNext(id, sheet) {
     const b = state.books.find(x => x.id === id), before = {};
     if (sheet) closeSheet();
@@ -1757,7 +1787,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   // v103: sul telefono l'obiettivo dell'anno sta sullo scaffale «Letti», con un anello piccolo (il riquadro dell'obiettivo resta sul computer).
   function obiettivoScaffaleHTML() {
-    const y = new Date().getFullYear(), t = today(), done = state.books.filter(b => b.status === "letto" && lettura.annoLetto(b, t) === y).length;
+    const y = new Date().getFullYear(), t = today(), done = lettura.lettiNel(state.books, y, t);
     const goal = (getSet().goals || {})[y] || 0, c = 2 * Math.PI * 9.5, pct = goal ? Math.min(1, done / goal) : 0;
     const ring = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" class="ring-bg${goal ? "" : " vuoto"}"/>${goal && done ? `<circle cx="12" cy="12" r="9.5" class="ring-fg" stroke-dasharray="${(c * pct).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 12 12)"/>` : ""}</svg>`;
     const label = goal ? `Obiettivo ${y}: ${done} di ${goal} libri` : `${done} libri letti nel ${y}: tocca per fissare un obiettivo`;
@@ -1779,10 +1809,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const b = state.books.find(x => x.id === b0.id) || b0;
     // v83: a Letto solo con le stelle; senza, prima si chiedono (chiudendo senza sceglierle il libro resta com'era).
     if (st === "letto" && b.status !== "letto" && !(Number(b.rating) > 0) && !("rating" in extra)) { chiediStelle(b, n => setStatus(b, st, { ...extra, rating: n })); return; }
-    const nb = lettura.passa({ ...b, ...extra }, st, today());
-    salvaLibro(nb);
+    cambiaLettura(b, lettura.passa({ ...b, ...extra }, st, today()));
+  }
+  function cambiaLettura(b, nb) {
+    const st = nb.status; salvaLibro(nb);
     // Se il cambio toglie delle date (fine, anno, vecchio inizio), un tocco sbagliato si recupera con «Annulla».
-    const lost = ["started", "finished", "finishedYear"].some(k => b[k] && b[k] !== nb[k]);
+    const lost = ["started", "finished", "finishedYear", "letture"].some(k => b[k] && b[k] !== nb[k]);
     if (!lost) { toast(`Spostato in ${STATUS[st]}`); return; }
     const id = b.id, before = {}; NX_FIELDS.forEach(f => { if (f in b) before[f] = b[f]; });
     toast(`Spostato in ${STATUS[st]}`, { label: "Annulla", run: () => {
@@ -1812,8 +1844,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     bs[0].focus();
   }
   function cardHTML(b) {
-    return `<button class="card" data-id="${esc(b.id)}" aria-label="${esc(b.title)} di ${esc(b.author || "")}${serAria(b)}${daAggiornare(b) ? ", " + staleText(b) : ""}">${coverHTML(b, 300, true)}${badgeHTML(b)}
-      <div class="meta">${b.rating ? `<span class="stars">${starStr(b.rating)}</span>` : ""}</div></button>`;
+    return `<button class="card" data-id="${esc(b.id)}" aria-label="${esc(b.title)} di ${esc(b.author || "")}${serAria(b)}${volteAria(b)}${daAggiornare(b) ? ", " + staleText(b) : ""}">${coverHTML(b, 300, true)}${badgeHTML(b)}
+      <div class="meta">${b.rating ? `<span class="stars">${starStr(b.rating)}</span>` : ""}${volteHTML(b)}</div></button>`;
   }
   function renderCovers(list) {
     const all = sorted(list), shown = all.slice(0, state.limit.covers || PAGE);
@@ -1835,12 +1867,22 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function computeStats(books, oggi) {
     const iso = new Date(oggi - oggi.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), thisYear = oggi.getFullYear();
     const isDate = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= iso;
-    const read = books.filter(b => b.status === "letto").map(b => {
+    const riga = b => {
       const fin = isDate(b.finished) ? b.finished : "";
       const fy = Number(b.finishedYear);
       const year = fin ? Number(fin.slice(0, 4)) : (Number.isInteger(fy) && fy >= 1900 && fy <= thisYear ? fy : null);
       return { b, fin, year, pages: Number(b.pages) > 0 ? Number(b.pages) : 0, rating: Number(b.rating) > 0 ? Math.min(5, Math.round(b.rating)) : 0 };
-    });
+    };
+    // Riletture (v117): `volte` ha una riga per ogni lettura (anni, mesi, giorni, pagine), `read` una per libro (totale, voti,
+    // autori, generi). Una lettura passata è il libro com'era allora: con le sue date e senza le altre letture.
+    const volte = [], read = [];
+    for (const b of books) {
+      const { letture = [], ...solo } = b, righe = letture.map(x => { const { started, finished, finishedYear, finishedAuto, ...resto } = solo; return riga({ ...resto, ...x, status: "letto" }); });
+      const attuale = b.status === "letto" ? riga(letture.length ? solo : b) : null;
+      if (attuale) righe.push(attuale);
+      if (righe.length) { volte.push(...righe); read.push(righe[righe.length - 1]); }
+      if (attuale) attuale.attuale = true;
+    }
     // Più recente prima: data di fine (o anno), poi ultima modifica.
     const recent = (x, y) => ((y.fin || (y.year ? y.year + "-00" : "")).localeCompare(x.fin || (x.year ? x.year + "-00" : ""))) || ((y.b.updated || 0) - (x.b.updated || 0));
     const avg = list => { const r = list.filter(x => x.rating); return r.length ? r.reduce((t, x) => t + x.rating, 0) / r.length : null; };
@@ -1848,11 +1890,11 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const months = list => { const m = Array(12).fill(0); list.forEach(x => { if (x.fin) m[Number(x.fin.slice(5, 7)) - 1]++; }); return m; };
     const groups = (list, key) => { const m = new Map(); list.forEach(x => { const k = String(x.b[key] || "").trim(); if (k) { if (!m.has(k)) m.set(k, []); m.get(k).push(x); } }); return [...m].map(([name, xs]) => ({ name, xs })); };
     const day = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
-    const timed = read.filter(x => x.fin && isDate(x.b.started)).map(x => ({ book: x.b, days: day(x.fin) - day(x.b.started) + 1 })).filter(t => t.days >= 1 && t.days <= 730);
+    const timed = volte.filter(x => x.fin && isDate(x.b.started)).map(x => ({ book: x.b, days: day(x.fin) - day(x.b.started) + 1 })).filter(t => t.days >= 1 && t.days <= 730);
     const ratings = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; read.forEach(x => { if (x.rating) ratings[x.rating]++; });
-    const mo = months(read);
+    const mo = months(volte);
     const sempre = {
-      read: read.length, pages: sum(read), avgRating: avg(read), unrated: read.filter(x => !x.rating).length, ratings,
+      read: read.length, riletture: volte.length - read.length, pages: sum(volte), avgRating: avg(read), unrated: read.filter(x => !x.rating).length, ratings,
       fiveStars: read.filter(x => x.rating === 5).sort(recent).map(x => x.b),
       days: timed.length ? {
         count: timed.length, avg: Math.round(timed.reduce((t, x) => t + x.days, 0) / timed.length),
@@ -1866,12 +1908,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     };
     // Il più presente dell'anno; a parità quello letto più di recente.
     const top = (list, key) => { const g = groups(list, key).map(g => ({ name: g.name, count: g.xs.length, last: g.xs.slice().sort(recent)[0] })); g.sort((a, b) => b.count - a.count || recent(a.last, b.last)); return g[0] ? { name: g[0].name, count: g[0].count } : null; };
-    const byYear = new Map(); read.forEach(x => { if (x.year) { if (!byYear.has(x.year)) byYear.set(x.year, []); byYear.get(x.year).push(x); } });
+    const byYear = new Map(); volte.forEach(x => { if (x.year) { if (!byYear.has(x.year)) byYear.set(x.year, []); byYear.get(x.year).push(x); } });
     const anni = [...byYear].sort((a, b) => b[0] - a[0]).map(([year, xs]) => {
       const best = xs.filter(x => x.rating).sort((a, b) => b.rating - a.rating || recent(a, b))[0];
       return { year, count: xs.length, pages: sum(xs), avgRating: avg(xs), months: months(xs), topAuthor: top(xs, "author"), topGenre: top(xs, "genre"), best: best ? best.b : null, books: xs.sort(recent).map(x => x.b) };
     });
-    return { sempre, anni, noYear: read.filter(x => !x.year && !(x.b.finished > iso)).length, future: read.filter(x => !x.year && x.b.finished > iso).length, racconti: [thisYear - 1, thisYear - 2].filter(y => byYear.has(y)) };
+    return { sempre, anni, noYear: read.filter(x => x.attuale && !x.year && !(x.b.finished > iso)).length, future: read.filter(x => x.attuale && !x.year && x.b.finished > iso).length, racconti: [thisYear - 1, thisYear - 2].filter(y => byYear.has(y)) };
   }
   // Misure di un dorso sulla mensola: unità (larghezza relativa), larghezza in % della fila, altezza in px.
   function statDim(b) {
@@ -1896,7 +1938,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const no = volNo, n = no(b), key = seriesKey(b.series);
     if (!key || isNaN(n)) return null;
     const vols = books.filter(x => seriesKey(x.series) === key && no(x) >= n).sort((x, y) => no(x) - no(y));
-    const nx = vols.find(x => no(x) > n && x.status !== "letto"), i = nx ? vols.indexOf(nx) : vols.length;
+    const nx = vols.find(x => no(x) > n && !lettura.giaLetto(x)), i = nx ? vols.indexOf(nx) : vols.length;
     const top = vols[i - 1] || b, t = no(top); // ultimo prima di nx (o il più alto)
     if (nx && no(nx) - t <= 1) return { book: nx, after: top }; // nessun buco
     if (top.seriesNext && !books.some(x => sameTitle(x.title, top.seriesNext))) return { title: top.seriesNext, after: top, ...(Number.isInteger(t) ? { no: String(t + 1) } : {}) };
@@ -1984,7 +2026,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   // La frase in cima: ogni pezzo compare solo se vero e significativo.
   function ledeHTML(S) {
     const B = t => `<b>${t}</b>`, one = S.read === 1;
-    let t = `Hai letto ${one ? B("un") + " libro" : B(num(S.read)) + " libri"}${S.pages ? `, ${B(num(S.pages))} pagine${one ? "" : " in tutto"}` : ""}.`;
+    let t = `Hai letto ${one ? B("un") + " libro" : B(num(S.read)) + " libri"}${S.riletture ? `, più ${S.riletture === 1 ? "una rilettura" : `${B(num(S.riletture))} riletture`}` : ""}${S.pages ? `, ${B(num(S.pages))} pagine${one && !S.riletture ? "" : " in tutto"}` : ""}.`;
     const rated = Object.values(S.ratings).reduce((x, y) => x + y, 0), mx = Math.max(...Object.values(S.ratings)), tops = [1, 2, 3, 4, 5].filter(n => S.ratings[n] === mx);
     const mid = [];
     if (rated >= 3 && tops.length === 1) mid.push(`il voto che dai più spesso è ${B(STARS_IT[tops[0]])}, a ${B(num(mx))} ${mx === 1 ? "libro" : "libri"}`);
@@ -2312,10 +2354,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     segnaSuggerimento("pressione"); // il gesto è stato scoperto: niente suggerimento
     const sheet = openSheet(`<div class="quick">
       <div class="quick-top">${coverHTML(b)}<div><h2>${esc(b.title)}</h2><div class="sub">${esc(b.author || "")}</div></div></div>
-      <div class="quick-list">${["da-leggere", "in-lettura", "letto"].map(k => `<button class="btn${b.status === k ? " current" : ""}" data-st="${k}" ${b.status === k ? "disabled" : ""}>${{ "da-leggere": b.status === "desiderato" ? "Ho acquistato" : "Da leggere", "in-lettura": "Inizia a leggerlo", "letto": "Letto" }[k]}${b.status === k ? " · ora qui" : ""}</button>`).join("")}</div>
+      <div class="quick-list">${["da-leggere", "in-lettura", "letto"].map(k => `<button class="btn${b.status === k ? " current" : ""}" data-st="${k}" ${b.status === k ? "disabled" : ""}>${{ "da-leggere": b.status === "desiderato" ? "Ho acquistato" : "Da leggere", "in-lettura": b.status === "letto" ? "Rileggilo" : "Inizia a leggerlo", "letto": "Letto" }[k]}${b.status === k ? " · ora qui" : ""}</button>`).join("")}${b.letture && b.status !== "letto" ? `<button class="btn" type="button" data-annulla-ril>Annulla la rilettura</button>` : ""}</div>
       <div class="actions"><button class="btn" id="q-open">Apri la scheda</button><button class="btn ghost" id="q-close">Chiudi</button></div>
       <div class="actions q-del-row"><button class="btn danger" id="q-del" type="button">Elimina</button></div></div>`);
     sheet.querySelectorAll("[data-st]").forEach(btn => btn.onclick = () => { closeSheet(); setStatus(b, btn.dataset.st); });
+    const ar = $("[data-annulla-ril]", sheet);
+    if (ar) ar.onclick = () => { closeSheet(); const x = state.books.find(y => y.id === b.id) || b; cambiaLettura(x, lettura.annullaRilettura(x)); };
     $("#q-open", sheet).onclick = () => { closeSheet(); openBook(state.books.find(x => x.id === b.id) || b); };
     // Eliminazione in due tocchi, come nella scheda del libro.
     const del = $("#q-del", sheet);
@@ -2403,6 +2447,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         ${needsDates(b) ? `<p class="hint stale-note" id="s-stale"><i class="badge inline" aria-hidden="true">!</i><span>Periodo di lettura da aggiornare: ${b.finished || b.finishedYear ? esc(dateProblem(b.started || "", b.finished || "").msg) : "aggiungi la data di fine, o almeno l'anno."}</span></p>` : ""}
         ${senzaVoto(b) ? `<p class="hint stale-note" id="s-stale-voto"><i class="badge inline" aria-hidden="true">!</i><span>Manca il voto: scegli le stelle sotto la copertina.</span></p>` : ""}
       </div>
+      <div class="volte-l" id="f-volte" hidden></div>
       <div class="pblk" id="f-pblk">
         <div class="pbig"><label for="f-page">pag.</label> <input id="f-page" type="number" inputmode="numeric" min="0" value="${esc(b.status === "letto" && b.pages ? b.pages : b.page || "")}" placeholder="${b.pages ? "su " + b.pages : ""}"> <span id="f-pof"></span></div>
         <input type="range" id="f-range" min="0" max="${esc(b.pages || 0)}" value="${esc(b.page || 0)}" aria-label="Avanzamento di ${esc(b.title || "")}">
@@ -2450,7 +2495,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function wireRating(sheet, holder, { esistente = false } = {}) {
     const seg = $(".seg", sheet);
     const s0 = $("#f-started", sheet), f0 = $("#f-finished", sheet), st0 = $("#f-status", sheet);
-    const orig = esistente && s0 && f0 && st0 ? { st: st0.value, started: s0.value, finished: f0.value, auto: f0.dataset.auto } : null;
+    const orig = esistente && s0 && f0 && st0 ? { st: st0.value, started: s0.value, finished: f0.value, auto: f0.dataset.auto, page: $("#f-page", sheet).value } : null;
+    if (orig) wireVolte(sheet, holder);
     if (orig) [s0, f0].forEach(el => el.addEventListener("change", () => { el.dataset.hand = "1"; })); // date scelte a mano: non le rimetto com'erano
     if (seg) {
       const sync = () => { const on = seg.querySelector('[aria-checked="true"]'); const ink = seg.querySelector(".seg-ink");
@@ -2462,10 +2508,15 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         const fin = $("#f-finished", sheet); // la data di fine ha senso solo per un libro letto
         if (orig) { // come lettura.passa, a partire dallo stato con cui si è aperta la scheda
           const v = btn.dataset.v, back = v === orig.st;
-          if (!s0.dataset.hand) { s0.value = s0.dataset.ok = back ? orig.started : (v === "in-lettura" && (orig.st === "letto" || !orig.started) ? today() : orig.started); s0.max = today(); }
+          if (!s0.dataset.hand) { s0.value = s0.dataset.ok = back ? orig.started : (v === "in-lettura" && (lettura.rilettura(holder, today()) || !orig.started) ? today() : orig.started); s0.max = today(); }
           if (back && v === "letto" && !f0.dataset.hand && !s0.dataset.hand) { f0.value = f0.dataset.ok = orig.finished; if (orig.auto) f0.dataset.auto = orig.auto; else delete f0.dataset.auto; }
         }
         if (fin) { fin.disabled = btn.dataset.v !== "letto"; if (fin.disabled) { fin.value = ""; fin.dataset.ok = ""; } fin.min = $("#f-started", sheet).value || ""; }
+        if (orig) { // una rilettura riparte senza pagina
+          const pg = $("#f-page", sheet), ril = btn.dataset.v === "in-lettura" && lettura.rilettura(holder, today());
+          if (ril && pg) { pg.value = pg.dataset.orig = ""; pg.readOnly = false; } else if (pg && orig.st === "letto") { pg.value = pg.dataset.orig = orig.page; pg.readOnly = false; }
+          syncVolte(sheet, holder);
+        }
         syncYearRow(sheet); syncPage(sheet); syncPeriod(sheet);
         const vd = $("#f-verdict", sheet); if (vd) vd.textContent = verdict(holder.rating || 0, btn.dataset.v);
       });
@@ -2480,6 +2531,25 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
             sheet.querySelectorAll("#f-rate button").forEach(x => x.classList.toggle("on", Number(x.dataset.n) <= holder.rating));
       const vd = $("#f-verdict", sheet); if (vd) vd.textContent = verdict(holder.rating, ($("#f-status", sheet) || { value: "letto" }).value);
     });
+  }
+  // Elenco delle letture passate (v117): nella scheda, sotto le date. Cambiando stato mostra già come sarà dopo «Salva».
+  function syncVolte(sheet, b) {
+    const box = $("#f-volte", sheet); if (!box) return;
+    const st = $("#f-status", sheet).value, passate = b.letture || [], ril = st === "in-lettura" && lettura.rilettura(b, today());
+    const righe = ril ? lettura.archivia(b) : passate, n = righe.length + (st === "letto" ? 1 : 0);
+    box.hidden = !righe.length;
+    box.innerHTML = righe.length ? `<h3>${st === "letto" ? `Letto ${n} volte` : `Già letto ${n === 1 ? "una volta" : n + " volte"}`}</h3><ul>${righe.map((x, i) => {
+      const q = quandoLetto(x), g = x.started && x.finished ? dayDiff(x.started, x.finished) + 1 : 0;
+      return `<li><span>${i ? `La ${i + 1}ª` : "La prima"}: ${esc(q)}</span><span class="gg">${g > 0 ? (g === 1 ? "1 giorno" : g + " giorni") : ""}</span>${i < passate.length ? `<button type="button" data-togli="${i}" aria-label="Togli la lettura: ${esc(q)}">✕</button>` : ""}</li>`;
+    }).reverse().join("")}</ul>` : "";
+  }
+  function wireVolte(sheet, b) {
+    syncVolte(sheet, b);
+    $("#f-volte", sheet).onclick = e => {
+      const x = e.target.closest("[data-togli]"); if (!x) return;
+      b.letture = b.letture.filter((_, i) => i !== Number(x.dataset.togli)); if (!b.letture.length) delete b.letture; // si tiene con Salva
+      syncVolte(sheet, b); ($("#f-volte button", sheet) || $("h2", sheet)).focus({ preventScroll: true });
+    };
   }
   // Coerenza delle date di lettura: né nel futuro, la fine non prima dell'inizio. `edited` dice quale campo si sta cambiando.
   function dateProblem(started, finished, edited = "finished") {
@@ -2619,8 +2689,9 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   function readReading(sheet, b) {
     if (!$("#f-status", sheet)) return; // un libro nella lista dei desideri non ha campi di lettura
-    const was = b.status;
-    b.status = $("#f-status", sheet).value;
+    const was = b.status, st = $("#f-status", sheet).value;
+    if (st === "in-lettura" && lettura.rilettura(b, today())) b.letture = lettura.archivia(b); // prima di riscrivere le date
+    b.status = st;
     b.started = $("#f-started", sheet).value; b.finished = $("#f-finished", sheet).value;
     b.finishedAuto = $("#f-finished", sheet).dataset.auto ? true : undefined;
     if (b.status !== "letto") b.finished = ""; // la fine vale solo per un libro letto
@@ -2810,6 +2881,14 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   const addDays = (iso, n) => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const prep = (base, iso) => { const g = isoOk(iso) ? Number(iso.slice(8)) : 0; return g === 8 || g === 11 ? ({ il: "l'", dal: "dall'", al: "all'" })[base] : base + " "; };
   const nPages = n => n + (n === 1 ? " pagina" : " pagine");
+  // Quando è stata una lettura passata: «marzo 2019», «ottobre – novembre 2026», «2017», «senza data».
+  function quandoLetto({ started, finished, finishedYear }) {
+    const m = d => MONTHS[Number(d.slice(5, 7)) - 1], y = d => d.slice(0, 4);
+    if (!isoOk(finished)) return finishedYear ? String(finishedYear) : "senza data";
+    const fine = `${m(finished)} ${y(finished)}`;
+    if (!isoOk(started) || started.slice(0, 7) === finished.slice(0, 7)) return fine;
+    return `${m(started)}${y(started) === y(finished) ? "" : " " + y(started)} – ${fine}`;
+  }
   function periodText({ status, started, finished, year, pages }) {
     const S = isoOk(started) ? started : "", F = isoOk(finished) ? finished : "", ph = "scegli la data", pg = Number(pages) > 0 ? Number(pages) : 0;
     const r = { lead: "", startWord: "", startText: ph, endWord: "", endText: ph, showStart: false, showEnd: false, sub: "", sr: "" };
@@ -3123,7 +3202,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   };
   function openMore() {
     const y = new Date().getFullYear(), goal = (getSet().goals || {})[y];
-    const t = today(), done = state.books.filter(b => lettura.annoLetto(b, t) === y).length;
+    const t = today(), done = lettura.lettiNel(state.books, y, t);
     const tot = state.books.filter(b => b.status !== "desiderato").length;
     const nome = nomeLibreria(), iniziale = (leggiNome() || cloud.email || "").trim().charAt(0).toUpperCase();
     const C = 2 * Math.PI * 27, pieno = goal ? Math.min(1, done / goal) * C : 0;
