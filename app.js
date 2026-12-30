@@ -259,9 +259,12 @@
       delete nb.started; delete nb.finished; delete nb.finishedYear; delete nb.finishedAuto;
       Object.assign(nb, b.letture[b.letture.length - 1]);
       if (!nb.letture.length) delete nb.letture;
-      if (Number(nb.pages) > 0) nb.page = Number(nb.pages);
+      if (Number(nb.pages) > 0) nb.page = Number(nb.pages); else delete nb.page;
       return lettura.sistema(nb);
     },
+    // Un file con una lettura che è già tra quelle passate (o «letto» senza dire quando) è più vecchio della rilettura.
+    giaRicordata: (b, file) => file.status === "letto" && (b.letture || []).some(x => file.finished ? x.finished === file.finished
+      : !file.finishedYear || (x.finishedYear || Number((x.finished || "").slice(0, 4))) === file.finishedYear),
     giaLetto: b => b.status === "letto" || (b.letture || []).length > 0,
     // Quante letture finite in un anno, riletture comprese (obiettivo): come le Statistiche.
     lettiNel: (books, anno, oggi) => books.reduce((t, b) => t + [b, ...(b.letture || []).map(x => ({ ...x, status: "letto" }))].filter(x => lettura.annoLetto(x, oggi) === anno).length, 0),
@@ -294,7 +297,14 @@
     const val = v => (v === undefined || v === null || v === false || v === 0 ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)), out = { ...ora };
     const soli = FIELDS.filter(k => k !== "added" && k !== "updated" && !INSIEME.some(g => g.includes(k))).map(k => [k]);
     for (const g of [...INSIEME, ...soli]) {
-      if (!g.some(k => val(base[k]) !== val(mio[k]))) continue;
+      const cambia = (x, k) => val(base[k]) !== val(x[k]);
+      if (!g.some(k => cambia(mio, k))) continue;
+      if (g.includes("letture") && cambia(ora, "letture")) { // riletture cambiate altrove (v117): restano quelle di `ora`
+        const vecchia = lettura.archivia(base).pop(), ultima = (ora.letture || []).slice(-1)[0];
+        if (!g.some(k => k !== "letture" && cambia(ora, k))) { for (const k of g) if (k !== "letture") { if (mio[k] === undefined) delete out[k]; else out[k] = mio[k]; } }
+        else if (base.status === "letto" && mio.status === "letto" && ultima && val(ultima) === val(vecchia)) out.letture = [...ora.letture.slice(0, -1), lettura.archivia(mio).pop()]; // date corrette qui, rilettura iniziata altrove
+        continue;
+      }
       for (const k of g) if (mio[k] === undefined) delete out[k]; else out[k] = mio[k];
     }
     return out;
@@ -362,9 +372,10 @@
         // riempirebbe stato e voto mancanti con «Da leggere» e 0, e riporterebbe indietro i libri.
         const c = clean(raw), merged = { ...cur };
         const given = k => raw[k] !== undefined && raw[k] !== null && raw[k] !== "" && c[k] !== undefined && (k !== "status" || STATUS_ONE[raw.status]);
-        for (const k of FIELDS) if (given(k)) merged[k] = c[k];
+        const passata = given("status") && lettura.giaRicordata(cur, c); // la rilettura in corso (o già finita) resta com'è
+        for (const k of FIELDS) if (given(k) && !(passata && (k === "page" || INSIEME[0].includes(k)))) merged[k] = c[k];
         // Campi che vanno insieme: una fine dal file non è «messa dall'app»; una serie nuova non tiene numero e seguito della vecchia.
-        if (given("finished") && !given("finishedAuto")) delete merged.finishedAuto;
+        if (!passata && given("finished") && !given("finishedAuto")) delete merged.finishedAuto;
         if (given("series") && c.series !== cur.series) ["seriesNo", "seriesNext"].forEach(k => { if (!given(k)) delete merged[k]; });
         const nb = salvaLibro({ ...merged, id: cur.id, added: cur.added || now }, { ridisegno: "nessuno" });
         known.set(keyOf(nb), nb); ids.push(nb.id); updated++;
@@ -1814,7 +1825,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function cambiaLettura(b, nb) {
     const st = nb.status; salvaLibro(nb);
     // Se il cambio toglie delle date (fine, anno, vecchio inizio), un tocco sbagliato si recupera con «Annulla».
-    const lost = ["started", "finished", "finishedYear", "letture"].some(k => b[k] && b[k] !== nb[k]);
+    const lost = ["started", "finished", "finishedYear", "letture"].some(k => b[k] && b[k] !== nb[k]) || (nb.letture && nb.letture !== b.letture);
     if (!lost) { toast(`Spostato in ${STATUS[st]}`); return; }
     const id = b.id, before = {}; NX_FIELDS.forEach(f => { if (f in b) before[f] = b[f]; });
     toast(`Spostato in ${STATUS[st]}`, { label: "Annulla", run: () => {
@@ -1985,7 +1996,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function dallaLibreria(books, lingua = "it") {
     const ok = (t, tr) => lingua !== "it" || pareItaliano(t, tr); // v110: solo libri in italiano
     const seguiti = [];
-    const letti = books.filter(b => b.status === "letto" && b.seriesNext && ok(b.seriesNext)).sort((a, b) => String(b.finished || "").localeCompare(String(a.finished || "")));
+    const letti = books.filter(b => lettura.giaLetto(b) && b.seriesNext && ok(b.seriesNext)).sort((a, b) => String(b.finished || "").localeCompare(String(a.finished || "")));
     for (const b of letti) {
       if (seguiti.length >= 4) break;
       if (books.some(x => sameTitle(x.title, b.seriesNext)) || seguiti.some(x => sameTitle(x.title, b.seriesNext))) continue;
@@ -2219,7 +2230,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     return { id: el.dataset ? el.dataset.id || null : null, year: Number(sec.dataset.year) };
   }
   function statsFocusRestore(k) {
-    const m = $("#main"), t = (k.id && m.querySelector(`section.ys [data-id="${CSS.escape(k.id)}"]`)) || m.querySelector(`#ys-${k.year}`) || m.querySelector(".stats-title");
+    const m = $("#main"), dorso = k.id && `[data-id="${CSS.escape(k.id)}"]`,
+      t = (dorso && (m.querySelector(`section.ys[data-year="${k.year}"] ${dorso}`) || m.querySelector(`section.ys ${dorso}`))) || m.querySelector(`#ys-${k.year}`) || m.querySelector(".stats-title");
     if (!t) return;
     const box = t.closest("#ys-old"); // il libro è finito in un anno nascosto: si aprono gli anni precedenti
     if (box && box.hidden) { statsOld = true; box.hidden = false; const ym = $("#ys-more"); if (ym) { ym.setAttribute("aria-expanded", "true"); ym.textContent = "Nascondi gli anni precedenti"; } }
@@ -2504,10 +2516,19 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       seg.querySelectorAll("button").forEach(btn => btn.onclick = () => {
         if (btn.dataset.v === $("#f-status", sheet).value) return; // stato già scelto: niente da cambiare
         seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", String(x === btn)));
+        const lasciato = $("#f-status", sheet).value;
         $("#f-status", sheet).value = btn.dataset.v; sync();
         const fin = $("#f-finished", sheet); // la data di fine ha senso solo per un libro letto
         if (orig) { // come lettura.passa, a partire dallo stato con cui si è aperta la scheda
           const v = btn.dataset.v, back = v === orig.st;
+          if (orig.st === "letto") { // le date corrette mentre era Letto valgono per quella lettura; tornando a Letto si ritrovano
+            if (lasciato === "letto") {
+              const y = f0.value ? "" : $("#f-year", sheet).value.trim(), metti = (k, x) => { if (String(holder[k] || "") !== String(x || "")) { if (x) holder[k] = x; else delete holder[k]; } };
+              Object.assign(orig, { started: s0.value, finished: f0.value, auto: f0.dataset.auto });
+              metti("started", s0.value); metti("finished", f0.value); metti("finishedAuto", f0.dataset.auto ? true : ""); metti("finishedYear", y && Number(y));
+              delete s0.dataset.hand; delete f0.dataset.hand;
+            } else if (back) delete s0.dataset.hand;
+          }
           if (!s0.dataset.hand) { s0.value = s0.dataset.ok = back ? orig.started : (v === "in-lettura" && (lettura.rilettura(holder, today()) || !orig.started) ? today() : orig.started); s0.max = today(); }
           if (back && v === "letto" && !f0.dataset.hand && !s0.dataset.hand) { f0.value = f0.dataset.ok = orig.finished; if (orig.auto) f0.dataset.auto = orig.auto; else delete f0.dataset.auto; }
         }

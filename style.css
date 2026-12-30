@@ -971,6 +971,7 @@ body.in-porta { padding: 0; } /* sul computer il corpo lascia posto alla colonna
 
 /* Riletture (v117): «2×» sul dorso e sulla copertina, elenco delle letture nella scheda */
 .volte { position: absolute; z-index: 3; top: 9px; left: 50%; transform: translateX(-50%); min-width: min(20px, calc(100% - 2px)); height: 17px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; background: #F4EAD8; color: #2F5457; font: 700 10.5px/17px -apple-system, "Segoe UI", sans-serif; text-align: center; pointer-events: none; }
+.spine.photo .volte { padding: 0; font-size: 9px; letter-spacing: -.04em; }
 .spine.ril:not(.photo) { padding-top: 32px; }
 .card .volte { position: static; transform: none; min-width: 0; background: none; color: var(--title); font-size: 12.5px; }
 .spine .au { color: inherit; } /* la regola generica `.au` lo scuriva in chiaro */

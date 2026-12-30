@@ -121,6 +121,9 @@
     if (g === gen && !fermo) mandaScartati(H.unisciScartati(leggiScartati(snap)));
   }
 
+  // Versioni prima della v117 buttavano via `letture` tenendo lo stesso `updated`: a pari data vince chi le ha ancora.
+  const lettureMancanti = (lb, r) => !!lb && !!r && !r.deleted && (lb.updated || 0) === (r.updated || 0) && (r.letture || []).length > 0 && !lb.letture;
+
   // Confronta tutto il cloud con il dispositivo e applica la scelta: "merge" (vince il più recente), "cloud" o "device".
   async function reconcile(choice = "merge", snap = null) {
     const g = gen;
@@ -147,7 +150,7 @@
       if (win && win.book && win === L) {
         if (!R || !R.book || R.t < L.t || choice === "device") pending.add(id);
       } else if (win && win.book) {
-        if (choice === "cloud" || !lb || (lb.updated || 0) < win.t) { await adopt(id, r, g); if (g !== gen) return; }
+        if (choice === "cloud" || !lb || (lb.updated || 0) < win.t || lettureMancanti(lb, r)) { await adopt(id, r, g); if (g !== gen) return; }
       } else {
         if (lb) H.setLocal(id, null);
         if (R && R.book) gone.add(id);
@@ -190,7 +193,7 @@
       snap.docChanges().forEach(ch => {
         if (ch.type === "removed") return;
         const id = ch.doc.id, r = ch.doc.data(), lb = H.books().find(x => x.id === id);
-        if (lb && (lb.updated || 0) >= (r.updated || 0)) return;   // è già la versione più recente (anche le mie scritture)
+        if (lb && (lb.updated || 0) >= (r.updated || 0) && !lettureMancanti(lb, r)) return;   // è già la versione più recente (anche le mie scritture)
         if ((H.tombs()[id] || 0) >= (r.updated || 0)) return;      // ho un'eliminazione più recente in coda
         if (r.deleted) { if (lb) { H.setLocal(id, null); list.push({ id, removed: true }); } return; }
         // Cosa è cambiato: se cambia qualcosa che sposta il libro (stato, ordine, filtro) ridisegno lo scaffale, altrimenti aggiorno solo quel libro.
