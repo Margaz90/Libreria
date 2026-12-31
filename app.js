@@ -1852,8 +1852,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   function cambiaLettura(b, nb) {
     const st = nb.status; salvaLibro(nb);
-    // Se il cambio toglie delle date (fine, anno, vecchio inizio) o interrompe la lettura, un tocco sbagliato si recupera con «Annulla».
-    const lost = ["started", "finished", "finishedYear", "letture"].some(k => b[k] && b[k] !== nb[k]) || (nb.letture && nb.letture !== b.letture) || st === "interrotto";
+    // Se il cambio toglie delle date (fine, anno, vecchio inizio) o riguarda un interrotto, un tocco sbagliato si recupera con «Annulla».
+    const lost = ["started", "finished", "finishedYear", "letture"].some(k => b[k] && b[k] !== nb[k]) || (nb.letture && nb.letture !== b.letture) || [st, b.status].includes("interrotto");
     if (!lost) { toast(`Spostato in ${STATUS[st]}`); return; }
     const id = b.id, before = {}; NX_FIELDS.forEach(f => { if (f in b) before[f] = b[f]; });
     toast(`Spostato in ${STATUS[st]}`, { label: "Annulla", run: () => {
@@ -2772,7 +2772,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function readReading(sheet, b) {
     if (!$("#f-status", sheet)) return; // un libro nella lista dei desideri non ha campi di lettura
     const was = b.status, st = $("#f-status", sheet).value;
-    if (st === "in-lettura" && lettura.rilettura(b, today())) b.letture = lettura.archivia(b); // prima di riscrivere le date
+    if ((st === "in-lettura" || st === "interrotto") && lettura.rilettura(b, today())) b.letture = lettura.archivia(b); // prima di riscrivere le date
     b.status = st;
     b.started = $("#f-started", sheet).value; b.finished = $("#f-finished", sheet).value;
     b.finishedAuto = $("#f-finished", sheet).dataset.auto ? true : undefined;
@@ -3181,12 +3181,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       if (!live) { // v113: eliminato altrove a scheda aperta: non ricompare da solo
         closeSheet(); toast(`«${b.title}» è stato eliminato da un altro dispositivo.`, { label: "Rimettilo", run: () => salvaLibro(b) }); return;
       }
-      salvaLibro(live === book ? b : unisciLibro(live, base, b)); // cambiato altrove a scheda aperta: si uniscono le modifiche
-      closeSheet(); if (senza) avvisoSenzaVoto(b.id, "Salvato tra i Letti"); else toast(b.status === "interrotto" && book.status !== "interrotto" ? "Spostato in Interrotti" : "Salvato");
+      const salvato = salvaLibro(live === book ? b : unisciLibro(live, base, b)); // cambiato altrove a scheda aperta: si uniscono le modifiche
+      closeSheet(); if (senza) avvisoSenzaVoto(b.id, "Salvato tra i Letti"); else toast(salvato.status === "interrotto" && book.status !== "interrotto" ? "Spostato in Interrotti" : "Salvato");
     };
     // Lasciare a metà e riprendere (v119): un tocco solo, che salva anche le altre modifiche fatte nella scheda.
     const lascia = $("#f-lascia", sheet), riprendi = $("#f-riprendi", sheet);
-    if (lascia) { lascia.hidden = b.status !== "in-lettura"; lascia.onclick = () => { $("#f-status", sheet).value = "interrotto"; $("#s-save", sheet).click(); }; }
+    if (lascia) { lascia.hidden = b.status !== "in-lettura"; lascia.onclick = () => { if (badYear(sheet) || badDates(sheet)) return; $("#f-status", sheet).value = "interrotto"; $("#s-save", sheet).click(); }; }
     if (riprendi) riprendi.onclick = () => { $(".seg [data-v=in-lettura]", sheet).click(); $("#s-save", sheet).click(); };
     const bought = $("#s-bought", sheet);
     if (bought) bought.onclick = () => { const cur = state.books.find(x => x.id === b.id) || b; closeSheet(); setStatus(cur, "da-leggere"); };

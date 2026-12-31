@@ -104,6 +104,21 @@ async function dallaScheda(browser) {
   await q.close2();
 }
 
+// Difetti trovati dalla prova indipendente della v119.1
+async function sequenze(browser) {
+  const p = await newPage(browser), vecchia = { started: `${Y - 1}-01-01`, finished: `${Y - 1}-02-01` };
+  await metti(p, [{ ...LIBRI[0], letture: [vecchia] }, LIBRI[1]]); await scheda(p, 'i1');
+  await p.locator('.seg [data-v=letto]').click(); await p.locator('#f-volte [data-togli="1"]').click(); await p.locator('.seg [data-v=in-lettura]').click(); await p.locator('#f-lascia').click();
+  await finche(p, 'i1', 'interrotto'); let b = await libro(p, 'i1');
+  ok('Letto, «Togli», In lettura, «Lascialo a metà»: la lettura finita prima resta', b.status === 'interrotto' && b.letture?.length === 1 && b.letture[0].finished === vecchia.finished, j(b));
+  await metti(p, [{ ...LIBRI[0], started: iso(5) }, LIBRI[1]]); await scheda(p, 'i1'); await p.locator('#f-lascia').click();
+  ok('data non valida: la scheda resta «In lettura»', await p.locator('#f-date-err').isVisible() && await p.locator('#f-status').inputValue() === 'in-lettura');
+  await metti(p, [FERMO, LIBRI[1]]); await menu(p, 'i1'); await p.locator('.quick [data-st=letto]').click(); await p.locator('#q-rate-skip').click(); await finche(p, 'i1', 'letto');
+  await p.locator('.toast button', { hasText: 'Annulla' }).click({ timeout: 3000 }).catch(() => {}); await finche(p, 'i1', 'interrotto'); b = await libro(p, 'i1');
+  ok('da interrotto a Letto per sbaglio: «Annulla» ridà la pagina', b.status === 'interrotto' && b.page === 120 && !b.finished, j(b));
+  await p.close2();
+}
+
 async function altroUso(browser) {
   const p = await newPage(browser, { width: 1366, height: 860 }); await metti(p, [FERMO, ...LIBRI.slice(1)]);
   ok('computer: voce «Interrotti» nella colonna', /Interrotti\s*1/.test(await p.locator('#side-shelves').innerText()));
@@ -134,7 +149,7 @@ async function misure(browser) {
 
 async function cloud(browser) {
   resetCloud(); const now = Date.now();
-  LIBRI.forEach(b => { const { id, ...d } = b; putDoc('users/u1/books/' + id, { ...d, updated: now, hasSpine: false, deleted: false }); });
+  [{ ...LIBRI[0], letture: [{ started: `${Y - 1}-01-01`, finished: `${Y - 1}-02-01` }] }, ...LIBRI.slice(1)].forEach(b => { const { id, ...d } = b; putDoc('users/u1/books/' + id, { ...d, updated: now, hasSpine: false, deleted: false }); });
   const dev = async () => { const p = await newPage(browser, { init: { fn: () => localStorage.setItem('fake-name', 'Prova') } }); await p.goto(APP + '/'); await p.waitForTimeout(300);
     await p.locator('.dock .more').click(); await p.locator('[data-m=sync]').click(); await p.waitForFunction(() => !document.querySelector('#sy-google').disabled, null, { timeout: 15000 }); await p.locator('#sy-google').click(); await wait(async () => (await localBooks(p)).length === 3, 15000).catch(() => {}); await p.waitForTimeout(300); return p; };
   const A = await dev(), B = await dev();
@@ -145,11 +160,14 @@ async function cloud(browser) {
   await menu(A, 'i1'); await A.locator('.quick [data-st=in-lettura]').click();
   await wait(async () => (await libro(B, 'i1'))?.status === 'in-lettura', 8000).catch(() => {}); await B.waitForTimeout(300);
   ok('cloud: ripreso qui, di là lo scaffale sparisce e il filtro torna su «Tutti»', await scaffale(B).count() === 0 && await B.locator('#pills [data-filter=tutti]').getAttribute('aria-checked') === 'true' && await B.locator('#hero [data-id=i1]').count() > 0);
+  await scheda(A, 'i1'); await menu(B, 'i1'); await B.locator('.quick [data-annulla-ril]').click();
+  await wait(async () => (await libro(A, 'i1'))?.status === 'letto', 8000).catch(() => {}); await A.locator('#f-lascia').click(); await A.waitForTimeout(500);
+  ok('cloud: rilettura annullata altrove a scheda aperta, l\'avviso dice cosa è stato salvato', (await libro(A, 'i1')).status === 'letto' && !/Interrotti/.test(await toastText(A)), (await libro(A, 'i1')).status + ' ' + await toastText(A));
   ok('cloud: nessun errore in console', !A.errs.length && !B.errs.length, [...A.errs, ...B.errs].join(' / '));
   await A.close2(); await B.close2();
 }
 
 export default async function run({ browser }) {
   try { pure(); } catch (e) { ok('interrotti: funzioni pure', false, e.message); }
-  await Promise.all([dalMenu, dallaScheda, altroUso, misure, cloud].map(f => f(browser).catch(e => ok('interrotti: ' + f.name, false, e.message.split('\n')[0]))));
+  await Promise.all([dalMenu, dallaScheda, sequenze, altroUso, misure, cloud].map(f => f(browser).catch(e => ok('interrotti: ' + f.name, false, e.message.split('\n')[0]))));
 }
