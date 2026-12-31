@@ -838,6 +838,9 @@ html { scroll-behavior: smooth; }
 .rf .dt:has([aria-invalid=true]) { text-decoration: underline wavy var(--accent) 2px; }
 .rf .dt:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .rf .psub { margin: 0; font-size: 14px; color: var(--muted); }
+#f-riprendi { align-self: flex-start; min-height: 44px; margin-top: 4px; }
+.rf .lascia { display: block; min-height: 44px; margin: 4px auto 0; padding: 0 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; } /* v119 */
+.quick-top .sub + .sub { margin-top: 6px; }
 .rf .seg { padding: 0 3px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; }
 .rf .seg button { min-height: 44px; padding: 8px 4px; font-size: 15px; border-radius: 0; }
 .rf .seg button[aria-checked=true] { color: var(--title); font-weight: 700; }

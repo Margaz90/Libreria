@@ -7,9 +7,9 @@
   // Chiave per Google Books: limitata al sito dell'app e alla sola Books API.
   const GBOOKS_KEY = "AIzaSyDsTZ7a1APohAMSTQ_eUuVOKKwoe7ozeLE";
   const BINDINGS = ["#7E2E2A", "#2D4F45", "#23395B", "#A06A1F", "#4B5563", "#5B3557", "#1F6266", "#9A4A28", "#3F4A2B", "#6B2F3F"];
-  const STATUS = { "in-lettura": "In lettura", "letto": "Letti", "da-leggere": "Da leggere", "desiderato": "Lista dei desideri" };
+  const STATUS = { "in-lettura": "In lettura", "letto": "Letti", "da-leggere": "Da leggere", "interrotto": "Interrotti", "desiderato": "Lista dei desideri" };
   // <regole>
-  const STATUS_ONE = { "in-lettura": "In lettura", "letto": "Letto", "da-leggere": "Da leggere", "desiderato": "Desiderato" };
+  const STATUS_ONE = { "in-lettura": "In lettura", "letto": "Letto", "da-leggere": "Da leggere", "interrotto": "Interrotto", "desiderato": "Desiderato" };
   const FIELDS = ["title", "author", "year", "pages", "genre", "status", "rating", "started", "finished", "finishedYear", "notes", "quote", "callNo", "synopsis", "color", "isbn", "cover", "noCover", "spine", "spineRatio", "page", "pageStep", "coverManual", "added", "updated", "spineAt", "series", "seriesNo", "seriesNext", "seriesManual", "finishedAuto", "letture"];
   // </regole>
   const GENRES_EN = { "Fiction": "Narrativa", "Biography & Autobiography": "Biografia", "History": "Storia", "Science": "Scienza", "Juvenile Fiction": "Ragazzi", "Young Adult Fiction": "Ragazzi", "True Crime": "True crime", "Poetry": "Poesia", "Philosophy": "Filosofia", "Business & Economics": "Economia", "Travel": "Viaggi", "Psychology": "Psicologia", "Comics & Graphic Novels": "Fumetti", "Cooking": "Cucina", "Religion": "Religione", "Political Science": "Politica", "Self-Help": "Crescita personale", "Social Science": "Scienze sociali", "Literary Criticism": "Saggistica", "Music": "Musica", "Sports & Recreation": "Sport", "Art": "Arte", "Drama": "Teatro" };
@@ -18,7 +18,10 @@
   const PAGE = 15; // libri mostrati per volta in ogni scaffale e nelle copertine: il resto si apre con "Mostra altri"
   let statsOld = false; // anni precedenti aperti nelle Statistiche
   const resetLimits = () => { state.limit = {}; statsOld = false; };
-  const FILTERS = [["tutti", "Tutti"], ["in-lettura", "In lettura"], ["letto", "Letti"], ["da-leggere", "Da leggere"], ["desiderato", "Desideri"]];
+  const FILTERS = [["tutti", "Tutti"], ["in-lettura", "In lettura"], ["letto", "Letti"], ["da-leggere", "Da leggere"], ["interrotto", "Interrotti"], ["desiderato", "Desideri"]];
+  // Interrotti (v119): scaffale, filtro e voce laterale ci sono solo se c'è almeno un libro lasciato a metà.
+  const haInterrotti = () => state.books.some(b => b.status === "interrotto");
+  const filtri = () => FILTERS.filter(([k]) => k !== "interrotto" || haInterrotti());
 
   /* ---------- utilità ---------- */
   const $ = (s, r = document) => r.querySelector(s);
@@ -1504,7 +1507,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
 
   /* ---------- vista ---------- */
-  const SHELF_ORDER = { daleggere: ["da-leggere", "in-lettura", "letto", "desiderato"] }; // con "Da leggere prima" cambia anche l'ordine degli scaffali
+  const SHELF_ORDER = { daleggere: ["da-leggere", "in-lettura", "letto", "interrotto", "desiderato"] }; // con "Da leggere prima" cambia anche l'ordine degli scaffali
   const shelfOrder = () => SHELF_ORDER[state.sort] || Object.keys(STATUS);
   function sorted(list) {
     const recenti = (a, b) => (b.finished || b.started || "").localeCompare(a.finished || a.started || "") || (b.added || 0) - (a.added || 0);
@@ -1818,7 +1821,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   function renderShelves(list) {
     // Le letture in corso stanno in alto, nella sezione "hero": negli scaffali non le ripeto.
-    const order = (state.filter === "tutti" ? shelfOrder() : [state.filter]).filter(st => st !== "in-lettura");
+    const order = (state.filter === "tutti" ? shelfOrder() : [state.filter]).filter(st => st !== "in-lettura" && (st !== "interrotto" || haInterrotti()));
     return order.map(st => shelfHTML(st, list)).join("");
   }
   // v103: sul telefono l'obiettivo dell'anno sta sullo scaffale «Letti», con un anello piccolo (il riquadro dell'obiettivo resta sul computer).
@@ -1849,8 +1852,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   function cambiaLettura(b, nb) {
     const st = nb.status; salvaLibro(nb);
-    // Se il cambio toglie delle date (fine, anno, vecchio inizio), un tocco sbagliato si recupera con «Annulla».
-    const lost = ["started", "finished", "finishedYear", "letture"].some(k => b[k] && b[k] !== nb[k]) || (nb.letture && nb.letture !== b.letture);
+    // Se il cambio toglie delle date (fine, anno, vecchio inizio) o interrompe la lettura, un tocco sbagliato si recupera con «Annulla».
+    const lost = ["started", "finished", "finishedYear", "letture"].some(k => b[k] && b[k] !== nb[k]) || (nb.letture && nb.letture !== b.letture) || st === "interrotto";
     if (!lost) { toast(`Spostato in ${STATUS[st]}`); return; }
     const id = b.id, before = {}; NX_FIELDS.forEach(f => { if (f in b) before[f] = b[f]; });
     toast(`Spostato in ${STATUS[st]}`, { label: "Annulla", run: () => {
@@ -2204,9 +2207,9 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function renderNav() {
     const n = { tutti: state.books.length }; for (const b of state.books) n[b.status] = (n[b.status] || 0) + 1;
     const lib = state.view === "libreria";
-    $("#pills").innerHTML = FILTERS // tutti i filtri sempre presenti: il controllo segmentato non cambia forma
+    $("#pills").innerHTML = filtri() // tutti i filtri sempre presenti (tranne Interrotti): il controllo segmentato non cambia forma
       .map(([k, l]) => `<button type="button" class="pill" role="radio" data-filter="${k}" aria-checked="${state.filter === k}">${l}<b>${n[k] || 0}</b></button>`).join("");
-    $("#side-shelves").innerHTML = `<span class="label">Scaffali</span>` + FILTERS
+    $("#side-shelves").innerHTML = `<span class="label">Scaffali</span>` + filtri()
       .map(([k, l]) => `<button type="button" class="shelf-link" data-filter="${k}" aria-pressed="${lib && state.filter === k}">${l}<em>${n[k] || 0}</em></button>`).join("");
     $("#n-all").textContent = n.tutti || "";
     document.querySelectorAll("#dock [data-view]").forEach(t => t.setAttribute("aria-current", t.dataset.view === state.view ? "page" : "false"));
@@ -2220,6 +2223,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function render() {
     mostraNome();
     if (apertura === "errore" && state.books.length) apertura = ""; // arrivati da soli
+    if (state.filter === "interrotto" && !haInterrotti()) state.filter = "tutti"; // l'ultimo è stato ripreso, finito o eliminato
     document.body.classList.toggle("in-apertura", !!apertura);
     renderTally(); renderNotice(); renderNav(); renderHero();
     const main = $("#main");
@@ -2324,7 +2328,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const main = $("#main");
     const visibleNow = () => visible().filter(b => state.filter === "tutti" || b.status === state.filter);
     const focused = document.activeElement;
-    if (state.view === "stats" || list.some(x => x.added || x.removed) || (state.mode !== "dorsi" && list.some(x => x.moved))) { render(); return; }
+    if (state.view === "stats" || list.some(x => x.added || x.removed) || haInterrotti() !== !!$("#pills [data-filter=interrotto]") || (state.mode !== "dorsi" && list.some(x => x.moved))) { render(); return; }
     if (state.mode !== "dorsi") { // copertine: solo le copertine cambiate
       list.forEach(x => patchBookSafe(x.id, focused)); renderTally(); renderNav(); return;
     }
@@ -2393,8 +2397,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   function openQuick(b) {
     segnaSuggerimento("pressione"); // il gesto è stato scoperto: niente suggerimento
     const sheet = openSheet(`<div class="quick">
-      <div class="quick-top">${coverHTML(b)}<div><h2>${esc(b.title)}</h2><div class="sub">${esc(b.author || "")}</div></div></div>
-      <div class="quick-list">${["da-leggere", "in-lettura", "letto"].map(k => `<button class="btn${b.status === k ? " current" : ""}" data-st="${k}" ${b.status === k ? "disabled" : ""}>${{ "da-leggere": b.status === "desiderato" ? "Ho acquistato" : "Da leggere", "in-lettura": b.status === "letto" ? "Rileggilo" : "Inizia a leggerlo", "letto": "Letto" }[k]}${b.status === k ? " · ora qui" : ""}</button>`).join("")}${b.letture && b.status !== "letto" ? `<button class="btn" type="button" data-annulla-ril>Annulla la rilettura</button>` : ""}</div>
+      <div class="quick-top">${coverHTML(b)}<div><h2>${esc(b.title)}</h2><div class="sub">${esc(b.author || "")}</div>${b.status === "interrotto" ? `<div class="sub">${esc(fermoA(b))}</div>` : ""}</div></div>
+      <div class="quick-list">${["da-leggere", "in-lettura", "letto"].map(k => `<button class="btn${b.status === k ? " current" : ""}" data-st="${k}" ${b.status === k ? "disabled" : ""}>${{ "da-leggere": b.status === "desiderato" ? "Ho acquistato" : "Da leggere", "in-lettura": b.status === "letto" ? "Rileggilo" : b.status === "interrotto" ? "Riprendi la lettura" : "Inizia a leggerlo", "letto": "Letto" }[k]}${b.status === k ? " · ora qui" : ""}</button>`).join("")}${b.status === "in-lettura" ? `<button class="btn" type="button" data-st="interrotto">Lascialo a metà</button>` : ""}${b.letture && b.status !== "letto" ? `<button class="btn" type="button" data-annulla-ril>Annulla la rilettura</button>` : ""}</div>
       <div class="actions"><button class="btn" id="q-open">Apri la scheda</button><button class="btn ghost" id="q-close">Chiudi</button></div>
       <div class="actions q-del-row"><button class="btn danger" id="q-del" type="button">Elimina</button></div></div>`);
     sheet.querySelectorAll("[data-st]").forEach(btn => btn.onclick = () => { closeSheet(); setStatus(b, btn.dataset.st); });
@@ -2480,6 +2484,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <p class="sr" id="f-period-sr"></p>
         <p class="pline"><span class="pw pl" id="f-pw-lead" aria-hidden="true" hidden></span><span class="pc" id="f-pc-start"><span class="pw" aria-hidden="true"></span><label class="dt"><span class="dv" aria-hidden="true"></span><input id="f-started" type="date" aria-label="Iniziato il" value="${esc(b.started || "")}"></label></span><span class="pc" id="f-pc-end"><span class="pw" aria-hidden="true"></span><label class="dt"><span class="dv" aria-hidden="true"></span><input id="f-finished" type="date" aria-label="Finito il" value="${esc(b.finished || "")}"${b.finishedAuto ? ' data-auto="1"' : ""}${b.status === "letto" ? "" : " disabled"}></label></span></p>
         <p class="psub" id="f-psub" hidden></p>
+        <button class="btn" type="button" id="f-riprendi" hidden>Riprendi la lettura</button>
         <p class="hint" id="f-pend-hint" hidden>La data di fine si sceglie quando lo segni come letto.</p>
         <p class="hint err" id="f-date-err" role="alert" hidden></p>
         <p class="hint" id="f-date-est" hidden>Fine stimata: 20 giorni dopo l'inizio, modificala se serve.</p>
@@ -2492,6 +2497,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <div class="pbig"><label for="f-page">pag.</label> <input id="f-page" type="number" inputmode="numeric" min="0" value="${esc(b.status === "letto" && b.pages ? b.pages : b.page || "")}" placeholder="${b.pages ? "su " + b.pages : ""}"> <span id="f-pof"></span></div>
         <input type="range" id="f-range" min="0" max="${esc(b.pages || 0)}" value="${esc(b.page || 0)}" aria-label="Avanzamento di ${esc(b.title || "")}">
         <div class="pq"><button type="button" class="btn" id="f-p10" aria-label="Aggiungi 10 pagine a ${esc(b.title || "")}">+10</button><button type="button" class="btn" id="f-pstep" data-step="${esc(b.pageStep || "")}" aria-label="Aggiungi ${esc(b.pageStep || "")} pagine a ${esc(b.title || "")}"${b.pageStep ? "" : " hidden"}>+${esc(b.pageStep || "")}</button></div>
+        <button type="button" class="lascia" id="f-lascia" hidden>Lascialo a metà</button>
       </div>
     </div>`;
   }
@@ -2675,7 +2681,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const st = st0.value, yv = $("#f-year", sheet), y = yv ? Number(yv.value.trim()) : 0;
     sheet.dataset.st = st; // lo stile nasconde citazione, note e voto per i Da leggere
     const started = $("#f-started", sheet).value, finished = $("#f-finished", sheet).value, pages = parseInt($("#d-pages", sheet).value, 10) || 0;
-    const r = periodText({ status: st, started, finished, year: Number.isInteger(y) && y >= 1900 && y <= new Date().getFullYear() ? y : "", pages });
+    const r = periodText({ status: st, started, finished, year: Number.isInteger(y) && y >= 1900 && y <= new Date().getFullYear() ? y : "", pages, page: $("#f-page", sheet).value });
     const lead = $("#f-pw-lead", sheet); lead.textContent = r.lead; lead.hidden = !r.lead;
     [["#f-pc-start", r.showStart, r.startWord, r.startText], ["#f-pc-end", r.showEnd, r.endWord, r.endText]].forEach(([id, show, word, text]) => {
       const c = $(id, sheet); c.hidden = !show; c.querySelector(".pw").textContent = word; c.querySelector(".dv").textContent = text;
@@ -2684,6 +2690,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     if (st === "in-lettura") { const t = today(); sub = paceText(readingPace({ started, page: parseInt($("#f-page", sheet).value, 10) || 0, pages }, t), t); }
     const ps = $("#f-psub", sheet); ps.textContent = sub; ps.hidden = !sub || st === "da-leggere";
     $("#f-pend-hint", sheet).hidden = st !== "in-lettura";
+    $("#f-riprendi", sheet).hidden = st !== "interrotto";
     $("#f-period-sr", sheet).textContent = r.sr + (st === "in-lettura" && sub ? " " + sub : "");
     if (sheet.syncVolte) sheet.syncVolte();
     syncColophon(sheet);
@@ -2708,6 +2715,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     if (st === "letto") l1 = isoOk(F) ? "Finito di leggere nel mese di " + MFMT.format(new Date(F + "T12:00")) : Number.isInteger(yv) && yv >= 1900 && yv <= new Date().getFullYear() ? "Finito di leggere nel " + yv : "Finito di leggere (data da aggiungere)";
     else if (st === "in-lettura") l1 = isoOk(S) ? "In lettura dal mese di " + MFMT.format(new Date(S + "T12:00")) : "In lettura";
     else if (st === "da-leggere") l1 = "In attesa di essere letto";
+    else if (st === "interrotto") l1 = "Lasciato a metà";
     $(".l1", colo).textContent = l1;
     $(".l2", colo).textContent = nomeLibreria().replace(/^Libreria di /, "nella libreria di ").replace(/^La mia libreria$/, "nella mia libreria");
   }
@@ -2939,7 +2947,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
 
   // «Prossimo della serie» nella scheda di un libro letto.
-  const NEXT_ST = { "da-leggere": "in pila", desiderato: "nella lista dei desideri", "in-lettura": "in lettura" };
+  const NEXT_ST = { "da-leggere": "in pila", desiderato: "nella lista dei desideri", "in-lettura": "in lettura", interrotto: "lasciato a metà" };
   function snextHTML(b) {
     const r = b.status === "letto" && nextInSeries(b, state.books), x = r && r.book, no = x ? x.seriesNo : r && r.no;
     if (!r) return "";
@@ -2963,13 +2971,22 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     if (!isoOk(started) || started.slice(0, 7) === finished.slice(0, 7)) return fine;
     return `${m(started)}${y(started) === y(finished) ? "" : " " + y(started)} – ${fine}`;
   }
-  function periodText({ status, started, finished, year, pages }) {
+  // Libro lasciato a metà (v119): «Interrotto a pag. 120 di 740.»
+  function fermoA({ page, pages }) {
+    const t = Number(pages) > 0 ? Number(pages) : 0, p = Number(page) > 0 ? Number(page) : 0;
+    return "Interrotto" + (p ? ` a pag. ${t ? Math.min(p, t) + " di " + t : p}` : "") + ".";
+  }
+  function periodText({ status, started, finished, year, pages, page }) {
     const S = isoOk(started) ? started : "", F = isoOk(finished) ? finished : "", ph = "scegli la data", pg = Number(pages) > 0 ? Number(pages) : 0;
     const r = { lead: "", startWord: "", startText: ph, endWord: "", endText: ph, showStart: false, showEnd: false, sub: "", sr: "" };
     if (status === "da-leggere") { r.lead = "Ancora da iniziare."; r.sr = r.lead; return r; }
     if (status === "in-lettura") {
       r.showStart = true; r.startWord = "In lettura " + prep("dal", S); if (S) r.startText = longDate(S);
       r.sr = "In lettura " + (S ? prep("dal", S) + longDate(S) : "dal: data da scegliere") + "."; return r; // «dall'8», come sullo schermo
+    }
+    if (status === "interrotto") {
+      r.lead = fermoA({ page, pages }); r.showStart = true; r.startWord = "Iniziato " + prep("il", S); if (S) r.startText = longDate(S);
+      r.sr = `${r.lead} Iniziato ${S ? prep("il", S) + longDate(S) : "il: data da scegliere"}.`; return r;
     }
     if (status !== "letto") return r;
     r.showStart = r.showEnd = true; r.sub = ""; // le pagine stanno già nell'intestazione
@@ -3165,8 +3182,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         closeSheet(); toast(`«${b.title}» è stato eliminato da un altro dispositivo.`, { label: "Rimettilo", run: () => salvaLibro(b) }); return;
       }
       salvaLibro(live === book ? b : unisciLibro(live, base, b)); // cambiato altrove a scheda aperta: si uniscono le modifiche
-      closeSheet(); if (senza) avvisoSenzaVoto(b.id, "Salvato tra i Letti"); else toast("Salvato");
+      closeSheet(); if (senza) avvisoSenzaVoto(b.id, "Salvato tra i Letti"); else toast(b.status === "interrotto" && book.status !== "interrotto" ? "Spostato in Interrotti" : "Salvato");
     };
+    // Lasciare a metà e riprendere (v119): un tocco solo, che salva anche le altre modifiche fatte nella scheda.
+    const lascia = $("#f-lascia", sheet), riprendi = $("#f-riprendi", sheet);
+    if (lascia) { lascia.hidden = b.status !== "in-lettura"; lascia.onclick = () => { $("#f-status", sheet).value = "interrotto"; $("#s-save", sheet).click(); }; }
+    if (riprendi) riprendi.onclick = () => { $(".seg [data-v=in-lettura]", sheet).click(); $("#s-save", sheet).click(); };
     const bought = $("#s-bought", sheet);
     if (bought) bought.onclick = () => { const cur = state.books.find(x => x.id === b.id) || b; closeSheet(); setStatus(cur, "da-leggere"); };
     const del = $("#s-del", sheet);
@@ -3762,7 +3783,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   const COLONNE_MODELLO = { "titolo": "title", "autore": "author", "stato": "status", "voto": "rating", "data di inizio": "started", "data di fine": "finished",
     "anno di lettura": "finishedYear", "pagine": "pages", "anno di pubblicazione": "year", "genere": "genre", "isbn": "isbn", "serie": "series",
     "numero nella serie": "seriesNo", "note": "notes", "citazione": "quote" };
-  const STATI_MODELLO = { "da leggere": "da-leggere", "to read": "da-leggere", "in lettura": "in-lettura", "currently reading": "in-lettura", "letto": "letto", "letti": "letto", "read": "letto",
+  const STATI_MODELLO = { "da leggere": "da-leggere", "to read": "da-leggere", "in lettura": "in-lettura", "currently reading": "in-lettura", "letto": "letto", "letti": "letto", "read": "letto", "interrotto": "interrotto", "interrotti": "interrotto",
     "desiderato": "desiderato", "desiderati": "desiderato", "desiderio": "desiderato", "lista dei desideri": "desiderato" };
   // Data da una cella: numero di Excel (dal 1900, o dal 1904 nei vecchi file per Mac), AAAA-MM-GG, AAAA/MM/GG, GG/MM/AAAA (sempre giorno prima).
   // I numeri valgono come date solo nei file Excel e dal 1910 in poi (3653): un «2019» o un «5» scritti a mano non diventano 1905 o 1900.
@@ -4002,6 +4023,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <h3>Mentre leggi</h3>
         <p>In alto trovi il libro in lettura: sposta la barra o tocca <b>+10</b> per aggiornare la pagina. Quando non stai leggendo nulla, «Cosa leggo adesso?» ti propone il prossimo libro; scorri con il dito tra le proposte.</p>
         <p>Rileggi un libro? Tienilo premuto e tocca <b>Rileggilo</b>: l'app ricorda anche la lettura di prima, e ognuna conta nel suo anno.</p>
+        <p>Un libro non ti prende? Dal menu o dalla scheda tocca <b>Lascialo a metà</b>: va tra gli Interrotti, ricorda la pagina e non conta tra i letti.</p>
         <h3>Aggiungere libri</h3>
         <p>Tocca <b>+</b> e cerca per titolo, autore o ISBN, oppure inquadra il codice a barre con «Codice». Se non lo trovi, «Inserisci a mano». Una lista intera la carichi da Altro → Carica da un file (Excel, CSV di Goodreads o backup).</p>
         <h3>Sincronizzazione</h3>
@@ -4207,7 +4229,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     peek.innerHTML = `${coverHTML(b, 160)}<div class="pk-body"><b>${esc(b.title)}</b><span>${esc(b.author || "Autore sconosciuto")}</span>
       <span class="pk-meta">${[b.year, b.pages ? b.pages + " pp." : "", b.genre].filter(Boolean).map(esc).join(" · ")}</span>
       ${b.rating ? `<span class="stars">${starStr(b.rating)}</span>` : ""}
-      <span class="pk-st">${b.status === "in-lettura" && tot ? `In lettura · ${pct}%` : STATUS_ONE[b.status]}${b.finished && b.status === "letto" ? " · " + esc(fmtDate(b.finished)) : ""}</span></div>`;
+      <span class="pk-st">${(b.status === "in-lettura" || b.status === "interrotto") && tot ? `${STATUS_ONE[b.status]} · ${pct}%` : STATUS_ONE[b.status]}${b.finished && b.status === "letto" ? " · " + esc(fmtDate(b.finished)) : ""}</span></div>`;
     const r = el.getBoundingClientRect(), W = 280, H = peek.offsetHeight || 150, m = 10;
     let x = r.left + r.width / 2 - W / 2; x = Math.max(m, Math.min(innerWidth - W - m, x));
     let y = r.top - H - 12; const below = y < m; if (below) y = r.bottom + 12;
