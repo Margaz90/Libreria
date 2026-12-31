@@ -830,7 +830,7 @@ html { scroll-behavior: smooth; }
 .rf .pline { margin: 0; font-family: var(--display); font-size: 16px; line-height: 1.5; color: var(--title); display: flex; flex-wrap: wrap; align-items: baseline; }
 .rf .pline .pl { flex-basis: 100%; }
 .rf .pline { column-gap: .28em; } /* spazio tra inizio e fine solo sulla stessa riga */
-.rf #f-pc-end > .pw { white-space: normal; margin-right: .28em; } /* lo spazio iniziale di « e finito il» non si vede a capo */
+.rf #f-pc-end > .pw, .rf #f-pc-stop > .pw { white-space: normal; margin-right: .28em; } /* lo spazio iniziale di « e finito il» non si vede a capo */
 .rf .pc { display: inline-flex; flex-wrap: wrap; align-items: baseline; }
 .rf .pw { white-space: pre-wrap; }
 .rf .dt { display: inline-flex; align-items: center; position: relative; white-space: nowrap; color: var(--accent); text-decoration: underline dotted var(--coral) 2px; text-underline-offset: 4px; cursor: pointer; }

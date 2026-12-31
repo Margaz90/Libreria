@@ -10,7 +10,7 @@
   const STATUS = { "in-lettura": "In lettura", "letto": "Letti", "da-leggere": "Da leggere", "interrotto": "Interrotti", "desiderato": "Lista dei desideri" };
   // <regole>
   const STATUS_ONE = { "in-lettura": "In lettura", "letto": "Letto", "da-leggere": "Da leggere", "interrotto": "Interrotto", "desiderato": "Desiderato" };
-  const FIELDS = ["title", "author", "year", "pages", "genre", "status", "rating", "started", "finished", "finishedYear", "notes", "quote", "callNo", "synopsis", "color", "isbn", "cover", "noCover", "spine", "spineRatio", "page", "pageStep", "coverManual", "added", "updated", "spineAt", "series", "seriesNo", "seriesNext", "seriesManual", "finishedAuto", "letture"];
+  const FIELDS = ["title", "author", "year", "pages", "genre", "status", "rating", "started", "finished", "finishedYear", "notes", "quote", "callNo", "synopsis", "color", "isbn", "cover", "noCover", "spine", "spineRatio", "page", "pageStep", "coverManual", "added", "updated", "spineAt", "series", "seriesNo", "seriesNext", "seriesManual", "finishedAuto", "letture", "stopped"];
   // </regole>
   const GENRES_EN = { "Fiction": "Narrativa", "Biography & Autobiography": "Biografia", "History": "Storia", "Science": "Scienza", "Juvenile Fiction": "Ragazzi", "Young Adult Fiction": "Ragazzi", "True Crime": "True crime", "Poetry": "Poesia", "Philosophy": "Filosofia", "Business & Economics": "Economia", "Travel": "Viaggi", "Psychology": "Psicologia", "Comics & Graphic Novels": "Fumetti", "Cooking": "Cucina", "Religion": "Religione", "Political Science": "Politica", "Self-Help": "Crescita personale", "Social Science": "Scienze sociali", "Literary Criticism": "Saggistica", "Music": "Musica", "Sports & Recreation": "Sport", "Art": "Arte", "Drama": "Teatro" };
 
@@ -209,7 +209,7 @@
     if (out.year) out.year = Number(out.year) || undefined;
     if (out.pages) out.pages = Number(out.pages) || undefined;
     // Date di lettura solo come AAAA-MM-GG: arrivano anche da file importati e dal cloud, e finiscono nella pagina.
-    for (const k of ["started", "finished"]) if (out[k] !== undefined && !(typeof out[k] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(out[k]))) delete out[k];
+    for (const k of ["started", "finished", "stopped"]) if (out[k] !== undefined && !(typeof out[k] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(out[k]))) delete out[k];
     // Solo l'anno di lettura, per i libri letti senza data di fine: vale solo un anno plausibile e mai insieme alla data.
     if (out.finishedYear !== undefined) { const y = Number(out.finishedYear); if (out.finished || !Number.isInteger(y) || y < 1900 || y > new Date().getFullYear()) delete out.finishedYear; else out.finishedYear = y; }
     // Salto dell'ultima pagina scritta (per «+N»): intero tra 1 e 2000.
@@ -249,6 +249,7 @@
         if (st === "letto" && !nb.finished && !nb.finishedYear) { nb.finished = oggi; nb.finishedAuto = true; }
         // A In lettura: una rilettura riparte da oggi; un libro nuovo da oggi se non ha già un inizio.
         if (st === "in-lettura" && (ril || !nb.started)) nb.started = oggi;
+        if (st === "interrotto") nb.stopped = oggi; // v119: quando è stata lasciata; si corregge nella scheda
       }
       if (st === "letto" && Number(nb.pages) > 0) nb.page = Number(nb.pages); // letto = tutte le pagine
       return lettura.sistema(nb);
@@ -281,6 +282,7 @@
       const nb = { ...b };
       if (nb.status !== "letto") { delete nb.finished; delete nb.finishedYear; delete nb.finishedAuto; }
       else if (Number(nb.pages) > 0 && nb.page !== undefined) nb.page = Number(nb.pages);
+      if (nb.status !== "interrotto") delete nb.stopped;
       if (nb.finished) delete nb.finishedYear;
       if (!nb.finished) delete nb.finishedAuto;
       return nb;
@@ -299,7 +301,7 @@
   // v113: Salva da una scheda mentre il libro è cambiato altrove (altro dispositivo, lavori in sottofondo): `ora` è il libro
   // di adesso, `base` la scheda com'era all'apertura, `mio` com'è ora. Restano le modifiche di `ora`, più quelle fatte nella
   // scheda. I campi che vanno insieme (stato e date, serie, copertina, foto) si prendono tutti dalla stessa parte.
-  const INSIEME = [["status", "started", "finished", "finishedYear", "finishedAuto", "letture"], ["series", "seriesNo", "seriesNext", "seriesManual"], ["cover", "noCover", "coverManual"], ["spine", "spineRatio", "spineAt"]];
+  const INSIEME = [["status", "started", "finished", "finishedYear", "finishedAuto", "stopped", "letture"], ["series", "seriesNo", "seriesNext", "seriesManual"], ["cover", "noCover", "coverManual"], ["spine", "spineRatio", "spineAt"]];
   function unisciLibro(ora, base, mio) {
     const val = v => (v === undefined || v === null || v === false || v === 0 ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)), out = { ...ora };
     const soli = FIELDS.filter(k => k !== "added" && k !== "updated" && !INSIEME.some(g => g.includes(k))).map(k => [k]);
@@ -326,7 +328,7 @@
   // </regole>
   // Campi che spostano un libro (scaffale, ordine, filtro): se cambiano si ridisegna, altrimenti basta il suo dorso.
   // Un solo elenco per l'app e per il cloud (libreriaHost.moved); la serie conta solo nell'ordine Autore o con una ricerca attiva.
-  const SPOSTA = ["status", "title", "author", "rating", "finished", "started", "added", "genre", "pages", "letture"];
+  const SPOSTA = ["status", "title", "author", "rating", "finished", "started", "added", "genre", "pages", "letture", "stopped"];
   const nz = v => (v === undefined || v === null || v === "" ? null : typeof v === "object" ? JSON.stringify(v) : v);
   const sposta = (a, b) => [...SPOSTA, ...(state.sort === "autore" || state.q ? ["series", "seriesNo"] : [])].some(k => nz(a[k]) !== nz(b[k])); // la ricerca guarda anche la serie
   // Unico modo di salvare un libro (v77): il libro passato sostituisce quello salvato (un campo assente sparisce),
@@ -1510,7 +1512,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   const SHELF_ORDER = { daleggere: ["da-leggere", "in-lettura", "letto", "interrotto", "desiderato"] }; // con "Da leggere prima" cambia anche l'ordine degli scaffali
   const shelfOrder = () => SHELF_ORDER[state.sort] || Object.keys(STATUS);
   function sorted(list) {
-    const recenti = (a, b) => (b.finished || b.started || "").localeCompare(a.finished || a.started || "") || (b.added || 0) - (a.added || 0);
+    const recenti = (a, b) => (b.finished || b.stopped || b.started || "").localeCompare(a.finished || a.stopped || a.started || "") || (b.added || 0) - (a.added || 0);
     const rank = st => shelfOrder().indexOf(st);
     // Stesso autore: prima le serie (nome, numero), poi gli altri per titolo.
     const no = x => x.seriesNo ? volNo(x) : 1e9;
@@ -1775,7 +1777,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   function fillNext(sheet) { sheet.innerHTML = nextHTML(nextList(), "h2"); wireNext(sheet, true); }
   // «Inizia» con Annulla: rimette i campi di lettura com'erano prima (assenti restano assenti).
-  const NX_FIELDS = ["status", "started", "finished", "finishedYear", "finishedAuto", "letture", "page", "pageStep"];
+  const NX_FIELDS = ["status", "started", "finished", "finishedYear", "finishedAuto", "letture", "stopped", "page", "pageStep"];
   function startNext(id, sheet) {
     const b = state.books.find(x => x.id === id), before = {};
     if (sheet) closeSheet();
@@ -2482,7 +2484,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       ${rate ? rateHTML(b) : ""}
       <div class="period" id="f-period">
         <p class="sr" id="f-period-sr"></p>
-        <p class="pline"><span class="pw pl" id="f-pw-lead" aria-hidden="true" hidden></span><span class="pc" id="f-pc-start"><span class="pw" aria-hidden="true"></span><label class="dt"><span class="dv" aria-hidden="true"></span><input id="f-started" type="date" aria-label="Iniziato il" value="${esc(b.started || "")}"></label></span><span class="pc" id="f-pc-end"><span class="pw" aria-hidden="true"></span><label class="dt"><span class="dv" aria-hidden="true"></span><input id="f-finished" type="date" aria-label="Finito il" value="${esc(b.finished || "")}"${b.finishedAuto ? ' data-auto="1"' : ""}${b.status === "letto" ? "" : " disabled"}></label></span></p>
+        <p class="pline"><span class="pw pl" id="f-pw-lead" aria-hidden="true" hidden></span><span class="pc" id="f-pc-start"><span class="pw" aria-hidden="true"></span><label class="dt"><span class="dv" aria-hidden="true"></span><input id="f-started" type="date" aria-label="Iniziato il" value="${esc(b.started || "")}"></label></span><span class="pc" id="f-pc-end"><span class="pw" aria-hidden="true"></span><label class="dt"><span class="dv" aria-hidden="true"></span><input id="f-finished" type="date" aria-label="Finito il" value="${esc(b.finished || "")}"${b.finishedAuto ? ' data-auto="1"' : ""}${b.status === "letto" ? "" : " disabled"}></label></span><span class="pc" id="f-pc-stop" hidden><span class="pw" aria-hidden="true"></span><label class="dt"><span class="dv" aria-hidden="true"></span><input id="f-stopped" type="date" aria-label="Interrotto il" value="${esc(b.stopped || "")}"></label></span></p>
         <p class="psub" id="f-psub" hidden></p>
         <button class="btn" type="button" id="f-riprendi" hidden>Riprendi la lettura</button>
         <p class="hint" id="f-pend-hint" hidden>La data di fine si sceglie quando lo segni come letto.</p>
@@ -2665,13 +2667,29 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       });
     });
     limits();
+    // v119: la data di interruzione non può essere nel futuro né prima dell'inizio; una scelta sbagliata torna com'era.
+    const stop = $("#f-stopped", sheet); stop.dataset.ok = stop.value; stop.max = today();
+    [sta, stop].forEach(el => el.addEventListener("change", () => {
+      if ($("#f-status", sheet).value !== "interrotto") return;
+      stop.removeAttribute("aria-invalid");
+      const pr = stopProblem(sheet, el === sta ? "started" : "stopped");
+      if (pr) { el.value = el.dataset.stopOk ?? el.defaultValue; el.dataset.ok = el.value; say(el, pr.msg); } else { el.dataset.stopOk = el.dataset.ok = el.value; if (el === stop) say(null); }
+      syncPeriod(sheet);
+    }));
+  }
+  function stopProblem(sheet, edited) {
+    const S = $("#f-started", sheet).value, F = $("#f-stopped", sheet).value;
+    if ($("#f-status", sheet).value !== "interrotto" || !F) return null;
+    if (F > today()) return { field: "stopped", msg: "La data di interruzione non può essere nel futuro." };
+    if (S && F < S) return edited === "started" ? { field: "started", msg: "La data di inizio non può seguire quella di interruzione." } : { field: "stopped", msg: "La data di interruzione non può precedere quella di inizio." };
+    return null;
   }
   function badDates(sheet) {
     const sta = $("#f-started", sheet), fin = $("#f-finished", sheet);
     if (!sta || !fin) return false;
-    const pr = dateProblem(sta.value, fin.disabled ? "" : fin.value);
+    const pr = dateProblem(sta.value, fin.disabled ? "" : fin.value) || stopProblem(sheet);
     if (!pr) return false;
-    const err = $("#f-date-err", sheet), el = pr.field === "started" ? sta : fin;
+    const err = $("#f-date-err", sheet), el = pr.field === "started" ? sta : pr.field === "stopped" ? $("#f-stopped", sheet) : fin;
     err.hidden = false; err.textContent = pr.msg; el.setAttribute("aria-invalid", "true"); el.focus();
     return true;
   }
@@ -2681,9 +2699,9 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     const st = st0.value, yv = $("#f-year", sheet), y = yv ? Number(yv.value.trim()) : 0;
     sheet.dataset.st = st; // lo stile nasconde citazione, note e voto per i Da leggere
     const started = $("#f-started", sheet).value, finished = $("#f-finished", sheet).value, pages = parseInt($("#d-pages", sheet).value, 10) || 0;
-    const r = periodText({ status: st, started, finished, year: Number.isInteger(y) && y >= 1900 && y <= new Date().getFullYear() ? y : "", pages, page: $("#f-page", sheet).value });
+    const r = periodText({ status: st, started, finished, year: Number.isInteger(y) && y >= 1900 && y <= new Date().getFullYear() ? y : "", pages, page: $("#f-page", sheet).value, stopped: $("#f-stopped", sheet).value });
     const lead = $("#f-pw-lead", sheet); lead.textContent = r.lead; lead.hidden = !r.lead;
-    [["#f-pc-start", r.showStart, r.startWord, r.startText], ["#f-pc-end", r.showEnd, r.endWord, r.endText]].forEach(([id, show, word, text]) => {
+    [["#f-pc-start", r.showStart, r.startWord, r.startText], ["#f-pc-end", r.showEnd, r.endWord, r.endText], ["#f-pc-stop", r.showStop, r.stopWord, r.stopText]].forEach(([id, show, word, text]) => {
       const c = $(id, sheet); c.hidden = !show; c.querySelector(".pw").textContent = word; c.querySelector(".dv").textContent = text;
     });
     let sub = r.sub;
@@ -2715,13 +2733,13 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     if (st === "letto") l1 = isoOk(F) ? "Finito di leggere nel mese di " + MFMT.format(new Date(F + "T12:00")) : Number.isInteger(yv) && yv >= 1900 && yv <= new Date().getFullYear() ? "Finito di leggere nel " + yv : "Finito di leggere (data da aggiungere)";
     else if (st === "in-lettura") l1 = isoOk(S) ? "In lettura dal mese di " + MFMT.format(new Date(S + "T12:00")) : "In lettura";
     else if (st === "da-leggere") l1 = "In attesa di essere letto";
-    else if (st === "interrotto") l1 = "Lasciato a metà";
+    else if (st === "interrotto") { const X = $("#f-stopped", sheet).value; l1 = "Lasciato a metà" + (isoOk(X) ? " nel mese di " + MFMT.format(new Date(X + "T12:00")) : ""); }
     $(".l1", colo).textContent = l1;
     $(".l2", colo).textContent = nomeLibreria().replace(/^Libreria di /, "nella libreria di ").replace(/^La mia libreria$/, "nella mia libreria");
   }
   // Data toccabile: il campo vero è sovrapposto e trasparente; sul computer il clic apre il calendario con showPicker().
   function wireDateSlots(sheet) {
-    ["#f-started", "#f-finished"].forEach(id => {
+    ["#f-started", "#f-finished", "#f-stopped"].forEach(id => {
       const el = $(id, sheet); if (!el) return;
       const open = () => { try { el.showPicker(); } catch {} };
       el.addEventListener("click", open);
@@ -2776,6 +2794,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     b.status = st;
     b.started = $("#f-started", sheet).value; b.finished = $("#f-finished", sheet).value;
     b.finishedAuto = $("#f-finished", sheet).dataset.auto ? true : undefined;
+    b.stopped = st !== "interrotto" ? undefined : $("#f-stopped", sheet).value || (was === "interrotto" ? undefined : today());
     if (b.status !== "letto") b.finished = ""; // la fine vale solo per un libro letto
     const y = $("#f-year", sheet); b.finishedYear = y && b.status === "letto" && !b.finished ? y.value.trim() : undefined;
     b.notes = $("#f-notes", sheet).value.trim(); b.quote = $("#f-quote", sheet).value.trim();
@@ -2971,14 +2990,14 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     if (!isoOk(started) || started.slice(0, 7) === finished.slice(0, 7)) return fine;
     return `${m(started)}${y(started) === y(finished) ? "" : " " + y(started)} – ${fine}`;
   }
-  // Libro lasciato a metà (v119): «Interrotto a pag. 120 di 740.»
-  function fermoA({ page, pages }) {
+  // Libro lasciato a metà (v119): «Interrotto a pag. 120 di 740.», con la data «Interrotto il 3 marzo 2026 a pag. 120 di 740.»
+  function fermoA({ page, pages, stopped }) {
     const t = Number(pages) > 0 ? Number(pages) : 0, p = Number(page) > 0 ? Number(page) : 0;
-    return "Interrotto" + (p ? ` a pag. ${t ? Math.min(p, t) + " di " + t : p}` : "") + ".";
+    return "Interrotto" + (isoOk(stopped) ? " " + prep("il", stopped) + longDate(stopped) : "") + (p ? ` a pag. ${t ? Math.min(p, t) + " di " + t : p}` : "") + ".";
   }
-  function periodText({ status, started, finished, year, pages, page }) {
+  function periodText({ status, started, finished, year, pages, page, stopped }) {
     const S = isoOk(started) ? started : "", F = isoOk(finished) ? finished : "", ph = "scegli la data", pg = Number(pages) > 0 ? Number(pages) : 0;
-    const r = { lead: "", startWord: "", startText: ph, endWord: "", endText: ph, showStart: false, showEnd: false, sub: "", sr: "" };
+    const r = { lead: "", startWord: "", startText: ph, endWord: "", endText: ph, showStart: false, showEnd: false, showStop: false, stopWord: "", stopText: ph, sub: "", sr: "" };
     if (status === "da-leggere") { r.lead = "Ancora da iniziare."; r.sr = r.lead; return r; }
     if (status === "in-lettura") {
       r.showStart = true; r.startWord = "In lettura " + prep("dal", S); if (S) r.startText = longDate(S);
@@ -2986,7 +3005,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     }
     if (status === "interrotto") {
       r.lead = fermoA({ page, pages }); r.showStart = true; r.startWord = "Iniziato " + prep("il", S); if (S) r.startText = longDate(S);
-      r.sr = `${r.lead} Iniziato ${S ? prep("il", S) + longDate(S) : "il: data da scegliere"}.`; return r;
+      const X = isoOk(stopped) ? stopped : ""; r.showStop = true; r.stopWord = " e interrotto " + prep("il", X); if (X) r.stopText = longDate(X);
+      r.sr = `${r.lead} Iniziato ${S ? prep("il", S) + longDate(S) : "il: data da scegliere"}${X ? ", interrotto " + prep("il", X) + longDate(X) : ""}.`; return r;
     }
     if (status !== "letto") return r;
     r.showStart = r.showEnd = true; r.sub = ""; // le pagine stanno già nell'intestazione

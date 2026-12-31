@@ -26,14 +26,14 @@
 - A. Uno scaffale «Interrotti», che compare solo se ha almeno un libro.
 - B. Tornano tra i Da leggere con un segno: nessuno scaffale nuovo, ma si mescolano con i libri mai aperti e l'app può riproporli.
 
-**Dati.** Un nuovo stato, `interrotto`; nessun campo nuovo. Pagina, inizio e letture passate restano. Una versione vecchia dell'app non conosce lo stato e rimette il libro tra i Da leggere: tutti i dispositivi vanno aggiornati prima.
+**Dati.** Un nuovo stato, `interrotto`, e un campo, `stopped` (AAAA-MM-GG, quando la lettura è stata interrotta; chiesto da Diego dopo la prova del 31 dicembre 2026): lo mette l'app con la data di oggi, si corregge nella scheda, vale solo finché il libro è interrotto. Pagina, inizio e letture passate restano. Una versione vecchia dell'app non conosce lo stato e rimette il libro tra i Da leggere: tutti i dispositivi vanno aggiornati prima.
 
 **Regole**
 - In lettura → Interrotto: restano inizio, pagina e letture. Interrotto → In lettura («Riprendi la lettura»): si riparte dalla stessa pagina, con lo stesso inizio.
 - Non conta tra i letti, nell'obiettivo e nelle Statistiche; non è proposto in «Cosa leggo adesso?» e non dà punti all'autore nelle Novità. Se si interrompe una rilettura, le letture finite prima contano sempre.
 
-**Cosa si vede.** Libro in lettura: «Lascialo a metà» nel menu rapido (con «Annulla») e nella scheda, sotto la pagina. Libro interrotto: «Interrotto a pag. 120 di 740» e «Riprendi la lettura», nel menu e nella scheda. I due pulsanti della scheda salvano subito, con le altre modifiche fatte lì. Scaffale, filtro e voce laterale «Interrotti» solo se servono; svuotandosi, il filtro torna su «Tutti».
+**Cosa si vede.** Libro in lettura: «Lascialo a metà» nel menu rapido (con «Annulla») e nella scheda, sotto la pagina. Libro interrotto: «Interrotto a pag. 120 di 740», «Iniziato il … e interrotto il …» (date da toccare; quella di interruzione né futura né prima dell'inizio) e «Riprendi la lettura», nel menu e nella scheda. I due pulsanti della scheda salvano subito, con le altre modifiche fatte lì. Scaffale, filtro e voce laterale «Interrotti» solo se servono; svuotandosi, il filtro torna su «Tutti».
 
 **Scelte mie.** Lo stato non è una quarta voce del selettore della scheda: sui telefoni stretti non ci sta, e si interrompe solo un libro in lettura.
 
-**Fuori.** Data e motivo dell'interruzione; stato nel modello Excel (il file `.csv` o `.xlsx` che contiene già «Interrotto» viene però letto); scaffali personalizzati di Goodreads.
+**Fuori.** Motivo dell'interruzione; stato nel modello Excel (il file `.csv` o `.xlsx` che contiene già «Interrotto» viene però letto); scaffali personalizzati di Goodreads.
