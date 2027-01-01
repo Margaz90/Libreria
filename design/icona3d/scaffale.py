@@ -199,6 +199,26 @@ def tratti(i, w, h, m):
             a, b = j / n, (j + 1) / n; forme.append([(u + g(a), a), (u + l - g(a), a), (u + l - g(b), b), (u + g(b), b)])
         u += l + .8
     return stampa(forme, w, h, m, .13)
+PAROLE = (2.6, 1.5, 3.4, 1.2, 2.2, 3.0, 1.6, 2.8, 1.3, 3.2, 2.0, 1.4, 2.7, 1.8)   # lunghezze in altezze di riga
+def trattini(i, w, h, m, righe):
+    """Trattini piccoli e fitti, come parole viste da lontano. righe = ((posizione, altezza, quota di dorso), ...)."""
+    forme, n, tot = [], 8, h - .46 - .30
+    for r_, (v0, alt, quota) in enumerate(righe):
+        a_, gap, lim = w * alt, w * alt * .75, tot * quota; par, u = [], 0
+        for k in range(99):
+            l = PAROLE[(k + i * 3 + r_ * 5) % len(PAROLE)] * a_
+            if u + l > lim: break
+            par.append((u, l)); u += l + gap
+        sc_ = lim / (u - gap)                                   # allarga un poco per riempire giusto
+        for x, l in par:
+            x, l = x * sc_, l * sc_; g = lambda v: a_ * (.5 - math.sqrt(max(0, .25 - (v - .5) ** 2)))
+            for j in range(n):
+                a, b = j / n, (j + 1) / n; y = lambda v: v0 * w + (v - .5) * a_
+                forme.append([(x + g(a), y(a)), (x + l - g(a), y(a)), (x + l - g(b), y(b)), (x + g(b), y(b))])
+    bm = bmesh.new()
+    for f in forme:
+        bm.faces.new([bm.verts.new((-b, w * .30 * (1 - math.sqrt(1 - (2 * b / w) ** 2)) - .007, a + .15)) for a, b in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return oggetto('trattini', bm, m, 0, liscio=False)
 PICCOLA, MARGINE = 'piccola' in VAR, 'margine' in VAR
 def reale(libri, ritocco=False, larga=False):
     global PAG, CO
@@ -226,6 +246,8 @@ def reale(libri, ritocco=False, larga=False):
             o = estrudi('fascia', pt + [(w / 2 - .03, bb + .02), (-w / 2 + .03, bb + .02)], zz, zz + hh, f, 0); o.parent = e
         if 'titoli' in VAR: titolo(TITOLI[i], w, h, f).parent = e
         if 'finto' in VAR: finto(i, w, h, f).parent = e
+        if 'riga' in VAR: trattini(i, w, h, f, ((0, .10, 1),)).parent = e
+        if 'doppia' in VAR: trattini(i, w, h, f, ((.11, .10, 1), (-.12, .065, .62))).parent = e
         if 'tratti' in VAR: tratti(i, w, h, f).parent = e
         # capitello: il cordoncino corallo in testa al dorso, come nei libri rilegati
         n = 12; pt = [((w / 2 - .06) * math.sin(a), bb - (bb - .05) * math.cos(a)) for a in [-1.3 + 2.6 * i / n for i in range(n + 1)]]
