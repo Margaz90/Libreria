@@ -154,6 +154,51 @@ def titolo(testo, w, h, m):
         x, z = -(v.co.y - cy) * k, (v.co.x - cx) * k + (h - .46) / 2
         v.co = (x, w * .30 * (1 - math.sqrt(1 - (2 * x / w) ** 2)) - .007, z)
     me.materials.append(m); o = bpy.data.objects.new('titolo', me); sc.collection.objects.link(o); return o
+# ---- Testo finto: sembra un titolo ma non dice niente ----
+def quad(u0, u1, v0, v1, n=6):
+    return [[(u0, v0 + (v1 - v0) * i / n), (u1, v0 + (v1 - v0) * i / n), (u1, v0 + (v1 - v0) * (i + 1) / n), (u0, v0 + (v1 - v0) * (i + 1) / n)] for i in range(n)]
+def arco(cu, cv, ru, rv, a0, a1, su, sv, n=16):
+    """Anello con spessore su (ai lati) e sv (sopra e sotto), come le curve di un carattere con le grazie."""
+    q = lambda a, k: (cu + (ru - su * k) * math.cos(a), cv + (rv - sv * k) * math.sin(a)); A = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]
+    return [[q(a, 0), q(b, 0), q(b, 1), q(a, 1)] for a, b in zip(A, A[1:])]
+def lettera(tipo, u):
+    """Lettere inventate, alte 1: aste, grazie e curve combinate in modi che nessun alfabeto usa. Torna (forme, larghezza)."""
+    F, T, G = .17, .07, .09                      # asta spessa, tratto sottile, grazia
+    asta = lambda x, a=0, b=1: quad(u + x, u + x + F, a, b) + (quad(u + x - G, u + x + F + G, 0, T, 1) if a == 0 else []) + (quad(u + x - G, u + x + F + G, 1 - T, 1, 1) if b == 1 else [])
+    if tipo == 0: return asta(.09) + arco(u + .30, .68, .34, .32, -90, 90, F, T) + quad(u + .2, u + .62, 0, T, 1), .74          # asta, pancia alta, piede
+    if tipo == 1: return arco(u + .38, .5, .38, .5, 40, 320, F, T) + quad(u + .34, u + .74, .46, .46 + T, 1), .80                 # curva aperta con trattino
+    if tipo == 2: return asta(.09) + asta(.55, 0, .62) + quad(u + .2, u + .6, .58, .58 + T, 1), .84                              # due aste, una bassa
+    if tipo == 3: return asta(.30) + quad(u + .02, u + .74, 1 - T, 1, 1) + quad(u + .02, u + .02 + T, .80, 1, 1) + quad(u + .67, u + .74, .80, 1, 1), .78   # asta con cappello
+    if tipo == 4: return arco(u + .34, .30, .34, .30, 0, 360, F, T, 24) + asta(.51, .3, 1), .80                                  # occhiello e asta
+    return arco(u + .32, .72, .30, .28, 0, 200, F, T) + arco(u + .32, .28, .30, .28, 180, 380, F, T) + quad(u + .06, u + .6, .47, .47 + T, 1), .68
+FINTI = ((2, 0, 5, 3, 9, 4, 1, 2, 3, 0, 5), (1, 3, 0, 2, 4, 5, 3), (4, 2, 0, 1, 3), (0, 1, 5, 2, 3, 4, 2), (3, 4, 0, 9, 1, 5, 2, 0, 4, 3, 1))   # 9 = spazio
+TRATTI = ((.12, .34, .20, .34), (.58, .42), (.62, .38), (.30, .44, .26), (.42, .20, .38))   # lunghezza delle parole
+def stampa(forme, w, h, m, alt):
+    """Forme piane (u lungo il dorso, v altezza) portate sul dorso curvo, dal basso in alto, centrate."""
+    us = [p[0] for f in forme for p in f]; L, c0 = max(us) - min(us), (max(us) + min(us)) / 2; spazio = h - .46 - .30; k = min(spazio / L, w * alt)
+    bm = bmesh.new()
+    for f in forme:
+        vs = []
+        for a, b in f:
+            x, z = -(b - .5) * k, (a - c0) * k + (h - .46) / 2
+            vs.append(bm.verts.new((x, w * .30 * (1 - math.sqrt(1 - (2 * x / w) ** 2)) - .007, z)))
+        bm.faces.new(vs)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return oggetto('stampa', bm, m, 0, liscio=False)
+def finto(i, w, h, m):
+    forme, u = [], 0
+    for t in FINTI[i]:
+        if t == 9: u += .45; continue
+        f, l = lettera(t, u); forme += f; u += l + .14
+    return stampa(forme, w, h, m, .36)
+def tratti(i, w, h, m):
+    """Solo trattini arrotondati: una riga spessa per il titolo, a parole."""
+    forme, u, L, n = [], 0, (h - .76) / (w * .13), 10
+    for p in TRATTI[i]:
+        l = p * (L - .8 * (len(TRATTI[i]) - 1)); g = lambda v: .5 - math.sqrt(max(0, .25 - (v - .5) ** 2))
+        for j in range(n):
+            a, b = j / n, (j + 1) / n; forme.append([(u + g(a), a), (u + l - g(a), a), (u + l - g(b), b), (u + g(b), b)])
+        u += l + .8
+    return stampa(forme, w, h, m, .13)
 PICCOLA, MARGINE = 'piccola' in VAR, 'margine' in VAR
 def reale(libri, ritocco=False, larga=False):
     global PAG, CO
@@ -180,6 +225,8 @@ def reale(libri, ritocco=False, larga=False):
             pt = [(w / 2 * 1.006 * math.sin(a), bb - bb * (1.006 if ritocco else 1.02) * math.cos(a)) for a in [-1.5 + 3.0 * i / 24 for i in range(25)]]
             o = estrudi('fascia', pt + [(w / 2 - .03, bb + .02), (-w / 2 + .03, bb + .02)], zz, zz + hh, f, 0); o.parent = e
         if 'titoli' in VAR: titolo(TITOLI[i], w, h, f).parent = e
+        if 'finto' in VAR: finto(i, w, h, f).parent = e
+        if 'tratti' in VAR: tratti(i, w, h, f).parent = e
         # capitello: il cordoncino corallo in testa al dorso, come nei libri rilegati
         n = 12; pt = [((w / 2 - .06) * math.sin(a), bb - (bb - .05) * math.cos(a)) for a in [-1.3 + 2.6 * i / n for i in range(n + 1)]]
         o = estrudi('capitello', pt, h - .09, h - .045, CO, 0); o.parent = e
