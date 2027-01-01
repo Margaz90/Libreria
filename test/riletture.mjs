@@ -99,7 +99,7 @@ function pure() {
 const LIBRI = [
   { id: 'r1', title: 'Il nome della rosa', author: 'Umberto Eco', status: 'letto', started: `${Y - 1}-03-01`, finished: `${Y - 1}-03-20`, rating: 5, pages: 503, page: 503, added: 1, updated: 1 },
   { id: 'r2', title: 'Altro letto', author: 'B', status: 'letto', finished: `${Y - 1}-05-20`, rating: 3, pages: 200, added: 2, updated: 1 },
-  { id: 'r3', title: 'Riletto', author: 'C', status: 'letto', started: `${Y}-01-01`, finished: `${Y}-01-02`, rating: 4, pages: 300, added: 3, updated: 1, letture: [{ finishedYear: 2001 }, { started: '2010-04-01', finished: '2010-04-10' }] },
+  { id: 'r3', title: 'Riletto', author: 'C', status: 'letto', started: `${Y - 1}-12-31`, finished: `${Y}-01-01`, rating: 4, pages: 300, added: 3, updated: 1, letture: [{ finishedYear: 2001 }, { started: '2010-04-01', finished: '2010-04-10' }] },
 ];
 const metti = async (p, b, extra = {}) => { await p.goto(APP + '/'); await p.evaluate(([b, x]) => { localStorage.setItem('libreria-diego-v1', JSON.stringify(b)); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, [b, extra]); await p.reload(); await p.waitForSelector('#main [data-id]'); await p.waitForTimeout(250); };
 const libro = async (p, id) => (await localBooks(p)).find(x => x.id === id);
@@ -182,7 +182,7 @@ async function dallaScheda(browser) {
 // Difetti trovati dallo stress test indipendente
 async function stress(browser) {
   const p = await newPage(browser);
-  await metti(p, [...LIBRI, { id: 'r4', title: 'Senza date', author: 'D', status: 'letto', rating: 3, added: 4, updated: 1 },
+  await metti(p, [...LIBRI.map(b => b.id === 'r3' ? { ...b, started: iso(-20), finished: iso(-9) } : b), { id: 'r4', title: 'Senza date', author: 'D', status: 'letto', rating: 3, added: 4, updated: 1 },
     { id: 'r5', title: 'Quinto', author: 'E', status: 'letto', started: `${Y - 2}-03-01`, finished: `${Y - 2}-03-20`, rating: 3, pages: 90, page: 90, added: 5, updated: 1 }, { id: 'r6', title: 'Sesto', author: 'F', status: 'letto', rating: 3, pages: 90, page: 90, added: 6, updated: 1 }, { id: 'r7', title: 'Settimo', author: 'G', status: 'letto', finishedYear: 2019, rating: 3, added: 7, updated: 1 }]);
   await menu(p, 'r4'); await p.locator('.quick [data-st=in-lettura]').click(); await finche(p, 'r4', "b.status === 'in-lettura'");
   ok('«Rileggilo» su un libro senza date: c\'è «Annulla»', await p.locator('.toast button', { hasText: 'Annulla' }).count() === 1);

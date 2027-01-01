@@ -11,7 +11,7 @@ const load = async (p, books, set = null) => {
 const altro = async p => { await p.evaluate(() => window.scrollTo(0, 0)); await p.locator('.dock .more').click(); await p.waitForSelector('.sheet [data-m=sync]'); };
 const testo = (p, sel) => p.locator(sel).first().innerText().then(t => t.replace(/\s+/g, ' ').trim(), () => '');
 const libri = [
-  { id: 'a1', title: 'Uno', author: 'A', status: 'letto', rating: 4, finished: `${Y}-02-10`, added: 1 },
+  { id: 'a1', title: 'Uno', author: 'A', status: 'letto', rating: 4, finished: `${Y}-01-01`, added: 1 },
   { id: 'a2', title: 'Due', author: 'B', status: 'da-leggere', added: 2 },
   { id: 'a3', title: 'Tre', author: 'C', status: 'in-lettura', added: 3 },
   { id: 'a4', title: 'Desiderio', author: 'D', status: 'desiderato', added: 4 },

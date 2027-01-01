@@ -520,6 +520,31 @@
     const fa = interoM(a.title), fb = interoM(b.title);
     return !!fa && !!fb && (fa === fb || partiM(b.title).includes(fa) || partiM(a.title).includes(fb) || sameTitle(a.title, b.title));
   }
+  // «Ce l'ho già?» (v120): il libro della libreria che corrisponde a quello cercato. Certo = stesso ISBN (10 e 13 cifre
+  // valgono uguale) o stesso titolo e autore; altrimenti «forse» (altra edizione). I posseduti prima dei desiderati.
+  const isbnLungo = s => { const i = parseIsbn(s); return i.length === 10 ? isbn13From10(i) : i; };
+  function ceLHoGia(books, c) {
+    const i = isbnLungo(c.isbn), t = norm(c.title), a = norm(c.author), tutti = [...books].sort((x, y) => (x.status === "desiderato") - (y.status === "desiderato"));
+    const certo = (i && tutti.find(b => isbnLungo(b.isbn) === i)) || (t && a && tutti.find(b => norm(b.title) === t && norm(b.author) === a));
+    if (certo) return { libro: certo, certo: true };
+    const forse = t && a && tutti.find(b => stessoLibro(b, c));
+    return forse ? { libro: forse, certo: false } : null;
+  }
+  // Testo scritto a mano: il titolo intero, da solo o con parole dell'autore.
+  function giaPerTesto(books, q) {
+    const testo = ` ${norm(q)} `, articoli = ["il", "lo", "la", "i", "gli", "le", "l", "un", "uno", "una", "the", "a", "an"];
+    return [...books].sort((x, y) => (x.status === "desiderato") - (y.status === "desiderato")).find(b => {
+      const note = norm(b.author).split(" ").concat(articoli);
+      return [norm(b.title), titleCore(b.title)].some(t => t && testo.includes(` ${t} `) && testo.replace(` ${t} `, " ").split(" ").every(w => !w || note.includes(w)));
+    }) || null;
+  }
+  function doveSta(b) {
+    if (b.status === "in-lettura") return "In lettura" + (b.page ? `, a pag. ${b.page}${b.pages ? " di " + b.pages : ""}` : "");
+    if (b.status === "interrotto") return fermoA(b).replace(/\.$/, "");
+    if (b.status !== "letto") return b.status === "desiderato" ? "Da acquistare" : "Tra i Da leggere";
+    const n = (b.letture || []).length + 1, q = isoOk(b.finished) ? (/^-0[48]/.test(b.finished.slice(4)) ? "ad " : "a ") + quandoLetto({ finished: b.finished }) : b.finishedYear ? "nel " + b.finishedYear : "";
+    return "Letto" + (n > 1 ? ` ${n} volte${q ? ", l'ultima" : ""}` : "") + (q ? " " + q : "");
+  }
   const annoNov = h => Number(h.year || h.edYear) || (h.uscita ? Number(String(h.uscita).slice(0, 4)) : 0); // le fonti danno edYear
   // Riedizione: parola nel titolo, o lo stesso libro dello stesso autore con un anno più vecchio di almeno uno.
   const RIEDIZIONE = /\b(nuova edizione|edizione speciale|edizione illustrata|edizione (per l'|dell')anniversario|tascabile|deluxe|ristampa|new edition|anniversary edition|reissue|special edition)\b/i;
@@ -2853,6 +2878,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <div class="search"><input id="s-q" type="search" value="${esc(prefill || "")}" placeholder="Titolo, autore o ISBN" autocomplete="off"><button class="btn" id="s-go" type="button">Cerca</button>${scan ? `<button class="btn" id="s-scan" type="button" aria-label="Scansiona il codice a barre"><svg class="ico-scan" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>Codice</button>` : ""}</div></div>
       <div class="scanner" id="s-scanner" hidden><video id="s-video" playsinline muted></video><div class="scan-frame"></div><button class="btn" id="s-scan-stop" type="button">Chiudi fotocamera</button></div>
       <div class="status-line" id="s-status" aria-live="polite"></div>
+      ${scan ? '<div id="s-gia" role="status"></div>' : ""}
       <div class="results" id="s-results"></div>`;
   }
   let zxingP = null, stopScan = null;
@@ -2866,10 +2892,26 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   }
   function wireSearch(sheet, onPick) {
     const input = $("#s-q", sheet), status = $("#s-status", sheet), box = $("#s-results", sheet);
+    const gia = $("#s-gia", sheet); // solo in Nuovo libro (v120)
+    const titoloGia = g => (g.certo ? "" : "Forse ") + (g.libro.status === "desiderato" ? (g.certo ? "È" : "è") + " nella lista dei desideri" : (g.certo ? "Ce" : "ce") + " l'hai già");
+    const mostraGia = g => {
+      if (!gia) return;
+      if (!g) { gia.innerHTML = ""; return; }
+      const b = g.libro, v = b.status === "letto" && b.rating;
+      gia.innerHTML = `<div class="gia"><p><b>${titoloGia(g)}</b><span>«${esc(b.title)}»${b.author ? ", " + esc(b.author) : ""}</span><span>${esc(doveSta(b))}${v ? ` <span class="stars" role="img" aria-label="${v} ${v === 1 ? "stella" : "stelle"}">${"★".repeat(v)}</span>` : ""}</span></p><button class="link" type="button">Apri la scheda</button></div>`;
+      $("button", gia).onclick = () => dismissSheet(() => { const ora = state.books.find(x => x.id === b.id); if (ora) openBook(ora); });
+    };
     let results = [], seq = 0; // seq: una risposta lenta di una ricerca vecchia non deve sovrascrivere quella nuova
     const go = async () => {
       const q = input.value.trim(); if (!q) { status.textContent = "Scrivi un titolo, un autore o un ISBN."; return; }
-      if (!navigator.onLine) { status.textContent = "Sei offline: compila i campi a mano."; return; }
+      const isbn = parseIsbn(q), testo = gia && !isbn && giaPerTesto(state.books, q);
+      const qui = gia && (isbn ? ceLHoGia(state.books, { isbn }) : testo && { libro: testo, certo: false });
+      mostraGia(qui);
+      if (!navigator.onLine) {
+        seq++; box.innerHTML = "";
+        status.textContent = qui ? "Sei offline: ho guardato solo tra i tuoi libri." : gia && isbn ? "Sei offline: non trovo questo codice tra i tuoi libri, ma potresti avere un'altra edizione. Puoi compilare i campi a mano." : "Sei offline: compila i campi a mano.";
+        return;
+      }
       const mine = ++seq;
       status.textContent = "Cerco tra le edizioni italiane…"; box.innerHTML = "";
       try {
@@ -2880,10 +2922,12 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
           : parseIsbn(q) && !results.errors.length ? "Nessuna fonte conosce questo ISBN."
           : "Nessun risultato: " + (fontiGiu(results.errors) || "prova con meno parole") + ". Riprova più tardi o inserisci il libro a mano.";
 
+        const trovati = results.map(r => gia ? ceLHoGia(state.books, r) : null);
+        if (isbn && !(qui && qui.certo)) mostraGia(trovati.find(g => g && g.certo) || trovati.find(Boolean));
         box.innerHTML = results.map((r, i) => `<button class="result" type="button" data-i="${i}">
           ${r.cover ? `<img src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="noimg"></span>`}
-          <div><b>${esc(r.title)}</b><span>${esc(r.author || "Autore sconosciuto")}${r.edYear ? " · " + r.edYear : ""}${r.pages ? " · " + r.pages + " pp." : ""}${r.isbn ? " · ISBN " + esc(r.isbn) : ""}${r.lang && r.lang !== "it" ? " · " + r.lang.toUpperCase() : ""}</span></div></button>`).join("");
-        box.querySelectorAll(".result").forEach(el => el.onclick = () => { onPick(conTrama(results[Number(el.dataset.i)], results)); box.innerHTML = ""; status.textContent = "Dati inseriti: controllali prima di salvare."; });
+          <div><b>${esc(r.title)}</b><span>${esc(r.author || "Autore sconosciuto")}${r.edYear ? " · " + r.edYear : ""}${r.pages ? " · " + r.pages + " pp." : ""}${r.isbn ? " · ISBN " + esc(r.isbn) : ""}${r.lang && r.lang !== "it" ? " · " + r.lang.toUpperCase() : ""}</span>${trovati[i] ? `<span class="tag-gia">${titoloGia(trovati[i])}</span>` : ""}</div></button>`).join("");
+        box.querySelectorAll(".result").forEach(el => el.onclick = () => { const r = results[Number(el.dataset.i)]; mostraGia(gia && ceLHoGia(state.books, r)); onPick(conTrama(r, results)); box.innerHTML = ""; status.textContent = "Dati inseriti: controllali prima di salvare."; });
         if (!results.length && parseIsbn(q)) { // le fonti possono avere il libro senza il suo ISBN: si cerca per titolo e autore
           const alt = document.createElement("button");
           alt.type = "button"; alt.className = "btn"; alt.id = "s-title"; alt.textContent = "Cerca per titolo e autore";
@@ -3802,7 +3846,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   const ESEMPI_MODELLO = ["Esempio: Il nome della rosa", "Esempio: Il barone rampante"]; // righe d'esempio di modello-libri.xlsx
   const COLONNE_MODELLO = { "titolo": "title", "autore": "author", "stato": "status", "voto": "rating", "data di inizio": "started", "data di fine": "finished",
     "anno di lettura": "finishedYear", "pagine": "pages", "anno di pubblicazione": "year", "genere": "genre", "isbn": "isbn", "serie": "series",
-    "numero nella serie": "seriesNo", "note": "notes", "citazione": "quote" };
+    "numero nella serie": "seriesNo", "note": "notes", "citazione": "quote", "data di interruzione": "stopped" }; // l'ultima solo nell'elenco esportato (v120)
   const STATI_MODELLO = { "da leggere": "da-leggere", "to read": "da-leggere", "in lettura": "in-lettura", "currently reading": "in-lettura", "letto": "letto", "letti": "letto", "read": "letto", "interrotto": "interrotto", "interrotti": "interrotto",
     "desiderato": "desiderato", "desiderati": "desiderato", "desiderio": "desiderato", "lista dei desideri": "desiderato" };
   // Data da una cella: numero di Excel (dal 1900, o dal 1904 nei vecchi file per Mac), AAAA-MM-GG, AAAA/MM/GG, GG/MM/AAAA (sempre giorno prima).
@@ -3848,7 +3892,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       const st = g("status"); if (st && STATI_MODELLO[norm(st)]) b.status = STATI_MODELLO[norm(st)]; else if (st) no("status", st);
       intero("rating", 1, 5);
       const annoOra = new Date().getFullYear();
-      for (const k of ["started", "finished"]) {
+      for (const k of ["started", "finished", "stopped"]) {
         const v = g(k); if (!v) continue;
         if (k === "finished" && /^\d{4}$/.test(v) && +v >= 1900 && +v <= annoOra && !g("finishedYear")) { b.finishedYear = +v; continue; } // solo l'anno: è l'anno di lettura
         const d = dataCella(v, data1904, seriali); if (d) b[k] = d; else no(k, v);
@@ -3859,12 +3903,56 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       const isbn = g("isbn"); if (isbn) { const c = parseIsbn(isbn); if (c) b.isbn = c; else no("isbn", isbn); }
       if (!b.status) b.status = b.finished || b.finishedYear ? "letto" : b.started ? "in-lettura" : undefined; // stato vuoto: dai dati, così le date restano
       if (!b.status) delete b.status;
-      const ordine = ["title", "author", "status", "rating", "started", "finished", "finishedYear", "pages", "year", "genre", "isbn", "series", "seriesNo", "notes", "quote"];
+      const ordine = ["title", "author", "status", "rating", "started", "finished", "finishedYear", "pages", "year", "genre", "isbn", "series", "seriesNo", "notes", "quote", "stopped"];
       libri.push(Object.fromEntries(ordine.filter(k => k in b).map(k => [k, b[k]])));
     });
     return { libri, avvisi, colonne: true };
   }
   // File Excel (.xlsx): è uno ZIP di file XML. Lo leggo senza librerie: directory centrale dello ZIP, poi «deflate-raw» del browser.
+  // Elenco in Excel (v120): righe con le colonne del modello; { data } = cella con una data vera.
+  const COLONNE_ELENCO = [["Titolo", 34], ["Autore", 24], ["Stato", 13], ["Voto", 7], ["Data di inizio", 14], ["Data di fine", 14], ["Anno di lettura", 15], ["Pagine", 9], ["Anno di pubblicazione", 21],
+    ["Genere", 16], ["ISBN", 17], ["Serie", 20], ["Numero nella serie", 18], ["Note", 36], ["Citazione", 36], ["Data di interruzione", 19]];
+  function righeElenco(books) {
+    const k = b => [chiaveAutore(b.author), norm(b.author), norm(b.title)], ordine = books.map(b => [k(b), b]).sort(([x], [y]) => x[0].localeCompare(y[0]) || x[1].localeCompare(y[1]) || x[2].localeCompare(y[2]));
+    const data = d => !isoOk(d) ? "" : d >= "1910" && d < "2091" ? { data: d } : d.split("-").reverse().join("/"); // fuori da questi anni dataCella non accetta i numeri
+    return [COLONNE_ELENCO.map(c => c[0]), ...ordine.map(([, b]) => [b.title, b.author, STATUS_ONE[b.status], b.rating || "", data(b.started), data(b.finished), b.finishedYear || "", b.pages || "", b.year || "",
+      b.genre, b.isbn, b.series, String(b.seriesNo ?? "").replace(".", ","), b.notes, b.quote, data(b.stopped)])];
+  }
+  // Un .xlsx senza librerie: le parti minime del formato dentro uno ZIP senza compressione.
+  function creaXlsx(righe) {
+    const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = "http://schemas.openxmlformats.org/", MAIN = NS + "spreadsheetml/2006/main", REL = NS + "officeDocument/2006/relationships", T = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+    const testo = v => String(v).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, 32767) // limite di Excel per una cella
+      .replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const col = i => String.fromCharCode(65 + i), ultima = col(COLONNE_ELENCO.length - 1);
+    const cella = (v, c, r) => {
+      const ref = col(c) + (r + 1);
+      if (v === "" || v == null) return "";
+      if (v.data) return `<c r="${ref}" s="2"><v>${Math.round((Date.parse(v.data + "T00:00Z") - Date.UTC(1899, 11, 30)) / 864e5)}</v></c>`;
+      if (typeof v === "number") return `<c r="${ref}"><v>${v}</v></c>`;
+      return `<c r="${ref}"${r ? "" : ' s="1"'} t="inlineStr"><is><t xml:space="preserve">${testo(v)}</t></is></c>`;
+    };
+    const files = {
+      "[Content_Types].xml": `${X}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${T}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`,
+      "_rels/.rels": `${X}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+      "xl/workbook.xml": `${X}<workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets><sheet name="Libri" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": `${X}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL}/styles" Target="styles.xml"/></Relationships>`,
+      "xl/styles.xml": `${X}<styleSheet xmlns="${MAIN}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+      "xl/worksheets/sheet1.xml": `${X}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${COLONNE_ELENCO.map(([, w], i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${righe.map((r, i) => `<row r="${i + 1}">${r.map((v, c) => cella(v, c, i)).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${ultima}${righe.length}"/></worksheet>`
+    };
+    const crc = u => { let c = ~0; for (const b of u) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xEDB88320 : 0); } return ~c >>> 0; };
+    const parti = [], indice = []; let off = 0;
+    const testa = (firma, campi) => { const v = new DataView(new ArrayBuffer(campi.reduce((n, [d]) => n + d, 4))); v.setUint32(0, firma, true); let p = 4; for (const [d, x] of campi) { d === 4 ? v.setUint32(p, x, true) : v.setUint16(p, x, true); p += d; } return new Uint8Array(v.buffer); };
+    for (const [nome, xml] of Object.entries(files)) {
+      const n = new TextEncoder().encode(nome), d = new TextEncoder().encode(xml);
+      const comuni = [[2, 20], [2, 0], [2, 0], [2, 0], [2, 0x21], [4, crc(d)], [4, d.length], [4, d.length], [2, n.length], [2, 0]]; // 0x21 = 1 gennaio 1980
+      parti.push(testa(0x04034b50, comuni), n, d);
+      indice.push(testa(0x02014b50, [[2, 20], ...comuni, [2, 0], [2, 0], [2, 0], [4, 0], [4, off]]), n);
+      off += 30 + n.length + d.length;
+    }
+    const dim = indice.reduce((t, x) => t + x.length, 0), tutto = [...parti, ...indice, testa(0x06054b50, [[2, 0], [2, 0], [2, indice.length / 2], [2, indice.length / 2], [4, dim], [4, off], [2, 0]])];
+    const out = new Uint8Array(off + dim + 22); let p = 0; for (const x of tutto) { out.set(x, p); p += x.length; }
+    return out;
+  }
   async function leggiZip(bytes) {
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), err = () => Object.assign(new Error("zip"), { code: "zip" });
     let fine = -1;
@@ -4014,17 +4102,25 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       toast(`Caricati ${added} libri` + (updated ? `, aggiornati ${updated}` : "") + ".", added && navigator.onLine ? { label: "Cerca copertine", run: () => runCoverJob() } : null);
     } });
   }
+  // Condivide il file (iPhone) o lo scarica (computer); "" = annullato.
+  async function consegnaFile(file, title) {
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return "condiviso"; }
+    } catch (e) { if (e && e.name === "AbortError") return ""; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    return "scaricato";
+  }
   async function exportBackup(status) {
     const data = JSON.stringify({ app: "libreria-diego", version: 1, exported: new Date().toISOString(), books: state.books.map(clean) }, null, 2);
-    const name = `libreria-diego-${today()}.json`;
-    const file = new File([data], name, { type: "application/json" });
-    try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Backup MyLibrary" }); setSet({ lastBackup: Date.now() }); status.textContent = "Backup condiviso."; render(); return; }
-    } catch (e) { if (e && e.name === "AbortError") return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const come = await consegnaFile(new File([data], `libreria-diego-${today()}.json`, { type: "application/json" }), "Backup MyLibrary");
+    if (!come) return;
     setSet({ lastBackup: Date.now() }); render();
-    status.textContent = "Backup scaricato.";
+    status.textContent = `Backup ${come}.`;
+  }
+  async function esportaElenco(status) { // v120: non è un backup, quindi lastBackup non cambia
+    const come = await consegnaFile(new File([creaXlsx(righeElenco(state.books))], `mylibrary-${today()}.xlsx`, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Elenco MyLibrary");
+    if (come) status.textContent = `Elenco ${come}.`;
   }
 
   // La versione del service worker che sta servendo l'app (per capire se l'aggiornamento è arrivato).
@@ -4045,7 +4141,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
         <p>Rileggi un libro? Tienilo premuto e tocca <b>Rileggilo</b>: l'app ricorda anche la lettura di prima, e ognuna conta nel suo anno.</p>
         <p>Un libro non ti prende? Dal menu o dalla scheda tocca <b>Lascialo a metà</b>: va tra gli Interrotti, ricorda la pagina e non conta tra i letti.</p>
         <h3>Aggiungere libri</h3>
-        <p>Tocca <b>+</b> e cerca per titolo, autore o ISBN, oppure inquadra il codice a barre con «Codice». Se non lo trovi, «Inserisci a mano». Una lista intera la carichi da Altro → Carica da un file (Excel, CSV di Goodreads o backup).</p>
+        <p>Tocca <b>+</b> e cerca per titolo, autore o ISBN, oppure inquadra il codice a barre con «Codice»: se il libro ce l'hai già, te lo dice subito, comodo in libreria. Se non lo trovi, «Inserisci a mano». Una lista intera la carichi da Altro → Carica da un file (Excel, CSV di Goodreads o backup).</p>
         <h3>Sincronizzazione</h3>
         <p>Da collegato, ogni modifica va nel cloud e arriva sugli altri dispositivi. Il simbolo della nuvola in alto ti dice se è tutto salvato, se ci sono modifiche in attesa o se sei senza rete: toccandolo apri l'Account.</p>
         ${guidaHomeHTML("aiuto")}
@@ -4064,12 +4160,16 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       <p class="${backupDue() ? "warn" : "hint"}">${backupInfo()}.</p>
       <p class="hint">I dati stanno su questo dispositivo${cloud.email ? " e nel cloud" : ""}: il backup è un file con tutti i tuoi libri, da tenere al sicuro (per esempio in File o su Drive). Si ricarica da «Carica da un file».</p>
       <div class="actions"><button class="btn primary" id="i-export">Esporta backup</button></div>
+      <h3 class="h-sez">Elenco in Excel</h3>
+      <p class="hint">Un foglio con tutti i tuoi libri, uno per riga, da aprire con Excel, Numbers o Google Fogli. Non sostituisce il backup: trame, copertine e letture passate non ci sono.</p>
+      <div class="actions"><button class="btn" id="i-excel">Esporta in Excel</button></div>
       <div class="status-line" id="i-status" aria-live="polite"></div>
       <div class="actions"><button class="btn ghost" id="i-close">Chiudi</button></div>`);
     collegaIndietro(sheet);
     const st = $("#i-status", sheet);
     $("#i-close", sheet).onclick = closeSheet;
     $("#i-export", sheet).onclick = () => state.books.length ? exportBackup(st) : (st.textContent = "La libreria è vuota: niente da esportare.");
+    $("#i-excel", sheet).onclick = () => state.books.length ? esportaElenco(st) : (st.textContent = "La libreria è vuota: niente da esportare.");
   }
   function openAnnulla() {
     const sheet = openSheet(`${indietro}<h2>Annulla una modifica</h2>

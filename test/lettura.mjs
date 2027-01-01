@@ -197,7 +197,7 @@ async function anello(browser) {
   const p = await newPage(browser);
   const base = { added: 1, rating: 0, author: 'A' };
   await load(p, [
-    { ...base, id: 'a1', title: 'Con fine', status: 'letto', finished: `${Y}-01-10` },
+    { ...base, id: 'a1', title: 'Con fine', status: 'letto', finished: `${Y}-01-01` },
     { ...base, id: 'a2', title: 'Solo anno', status: 'letto', finishedYear: Y },
     { ...base, id: 'a3', title: 'Fine futura', status: 'letto', finished: iso(5) > `${Y}-12-31` ? `${Y + 1}-01-02` : iso(5) },
     { ...base, id: 'a4', title: 'Anno passato', status: 'letto', finished: `${Y - 1}-06-01` },

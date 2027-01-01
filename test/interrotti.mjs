@@ -42,7 +42,7 @@ function pure() {
 }
 
 const LIBRI = [
-  { id: 'i1', title: 'Guerra e pace', author: 'Lev Tolstoj', status: 'in-lettura', started: `${Y}-01-01`, page: 120, pages: 740, rating: 0, added: 1, updated: 1 },
+  { id: 'i1', title: 'Guerra e pace', author: 'Lev Tolstoj', status: 'in-lettura', started: `${Y - 1}-11-02`, page: 120, pages: 740, rating: 0, added: 1, updated: 1 },
   { id: 'i2', title: 'Un letto', author: 'B', status: 'letto', finished: `${Y - 1}-05-20`, rating: 3, pages: 200, added: 2, updated: 1 },
   { id: 'i3', title: 'In pila', author: 'C', status: 'da-leggere', pages: 300, added: 3, updated: 1 },
 ];
@@ -63,7 +63,7 @@ async function dalMenu(browser) {
   const lascia = p.locator('.quick [data-st=interrotto]');
   ok('menu di un libro in lettura: «Lascialo a metà»', await lascia.innerText() === 'Lascialo a metà' && (await lascia.boundingBox()).height >= 44);
   await lascia.click(); await finche(p, 'i1', 'interrotto'); let b = await libro(p, 'i1');
-  ok('lasciato a metà: pagina e inizio restano', b.status === 'interrotto' && b.page === 120 && b.started === `${Y}-01-01` && b.stopped === iso(), j(b));
+  ok('lasciato a metà: pagina e inizio restano', b.status === 'interrotto' && b.page === 120 && b.started === `${Y - 1}-11-02` && b.stopped === iso(), j(b));
   ok('avviso «Spostato in Interrotti»', /Spostato in Interrotti/.test(await toastText(p)), await toastText(p));
   ok('compare lo scaffale «Interrotti», dopo Da leggere', await scaffale(p).locator('[data-id=i1]').count() === 1 && j(await p.locator('#main [data-shelf]').evaluateAll(l => l.map(x => x.dataset.shelf))) === j(['letto', 'da-leggere', 'interrotto', 'desiderato']));
   ok('compare il filtro', await p.locator('#pills [data-filter=interrotto]').count() === 1);
@@ -76,7 +76,7 @@ async function dalMenu(browser) {
   await menu(p, 'i1');
   ok('menu di un interrotto: pagina e «Riprendi la lettura»', /Interrotto l?'?(il )?\d+ .+ a pag\. 120 di 740/.test(await p.locator('.quick').innerText()) && await p.locator('.quick [data-st=in-lettura]').innerText() === 'Riprendi la lettura' && await p.locator('.quick [data-st=interrotto]').count() === 0);
   await p.locator('.quick [data-st=in-lettura]').click(); await finche(p, 'i1', 'in-lettura'); await p.waitForTimeout(300); b = await libro(p, 'i1');
-  ok('ripreso da pagina 120', !b.stopped && b.page === 120 && b.started === `${Y}-01-01`, j(b));
+  ok('ripreso da pagina 120', !b.stopped && b.page === 120 && b.started === `${Y - 1}-11-02`, j(b));
   ok('ultimo interrotto ripreso: il filtro torna su «Tutti» e il libro si vede', await p.locator('#pills [data-filter=tutti]').getAttribute('aria-checked') === 'true' && await p.locator('#hero [data-id=i1]').count() > 0);
   ok('interrotti dal menu: nessun errore in console', !p.errs.length, p.errs.join(' / '));
   await p.close2();
@@ -97,19 +97,19 @@ async function dallaScheda(browser) {
   const data = async (id, v) => { await p.locator(id).evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, v); await p.waitForTimeout(80); };
   ok('scheda: data di interruzione di oggi, da toccare', await p.locator('#f-pc-stop').isVisible() && await p.locator('#f-stopped').inputValue() === iso());
   await data('#f-stopped', iso(3)); ok('data di interruzione nel futuro: rifiutata', await p.locator('#f-stopped').inputValue() === iso() && /futuro/.test(await p.locator('#f-date-err').innerText()));
-  await data('#f-stopped', `${Y - 1}-12-01`); ok('data di interruzione prima dell\'inizio: rifiutata', await p.locator('#f-stopped').inputValue() === iso() && /precedere/.test(await p.locator('#f-date-err').innerText()));
-  await data('#f-stopped', `${Y}-02-08`); await data('#f-started', iso()); ok('inizio dopo l\'interruzione: rifiutato', await p.locator('#f-started').inputValue() === `${Y}-01-01`);
-  ok('data corretta: frase aggiornata', /8 febbraio/.test(await p.locator('#f-pc-stop .dv').innerText()) && await p.locator('#f-date-err').isHidden() === false);
-  await data('#f-stopped', `${Y}-02-08`); await p.locator('#s-save').click(); await p.waitForTimeout(900); b = await libro(p, 'i1');
-  ok('data di interruzione corretta e salvata', b.status === 'interrotto' && b.stopped === `${Y}-02-08`, j(b));
+  await data('#f-stopped', `${Y - 1}-10-01`); ok('data di interruzione prima dell\'inizio: rifiutata', await p.locator('#f-stopped').inputValue() === iso() && /precedere/.test(await p.locator('#f-date-err').innerText()));
+  await data('#f-stopped', `${Y - 1}-12-08`); await data('#f-started', iso()); ok('inizio dopo l\'interruzione: rifiutato', await p.locator('#f-started').inputValue() === `${Y - 1}-11-02`);
+  ok('data corretta: frase aggiornata', /8 dicembre/.test(await p.locator('#f-pc-stop .dv').innerText()) && await p.locator('#f-date-err').isHidden() === false);
+  await data('#f-stopped', `${Y - 1}-12-08`); await p.locator('#s-save').click(); await p.waitForTimeout(900); b = await libro(p, 'i1');
+  ok('data di interruzione corretta e salvata', b.status === 'interrotto' && b.stopped === `${Y - 1}-12-08`, j(b));
   await scheda(p, 'i1');
   const altro = p.locator('#f-riprendi'); ok('«Riprendi la lettura» si vede, 44 px', await altro.isVisible() && (await altro.boundingBox()).height >= 44);
   await p.locator('#s-close').click(); await p.waitForTimeout(300);
   ok('aperta e chiusa senza modifiche: nessuna domanda', await p.locator('.sheet').count() === 0);
   await scheda(p, 'i1'); await p.locator('#s-save').click(); await p.waitForTimeout(900); b = await libro(p, 'i1');
-  ok('Salva senza cambiare nulla: resta interrotto alla stessa pagina e data', b.stopped === `${Y}-02-08` && b.status === 'interrotto' && b.page === 150, j(b));
+  ok('Salva senza cambiare nulla: resta interrotto alla stessa pagina e data', b.stopped === `${Y - 1}-12-08` && b.status === 'interrotto' && b.page === 150, j(b));
   await scheda(p, 'i1'); await p.locator('#f-riprendi').click(); await finche(p, 'i1', 'in-lettura'); b = await libro(p, 'i1');
-  ok('«Riprendi la lettura»: un tocco, stessa pagina e stesso inizio', !b.stopped && b.status === 'in-lettura' && b.page === 150 && b.started === `${Y}-01-01`, j(b));
+  ok('«Riprendi la lettura»: un tocco, stessa pagina e stesso inizio', !b.stopped && b.status === 'in-lettura' && b.page === 150 && b.started === `${Y - 1}-11-02`, j(b));
   await p.close2();
   const q = await newPage(browser); await metti(q, [FERMO, LIBRI[1]]); await scheda(q, 'i1');
   await q.locator('.seg [data-v=letto]').click();

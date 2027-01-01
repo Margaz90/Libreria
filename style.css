@@ -365,7 +365,8 @@ h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 
 .sheet .piede a, #porta .porta-privacy a { color: var(--accent); }
 #i-ver:not(:empty)::before { content: " · "; }
 .aiuto { display: flex; flex-direction: column; gap: 8px; }
-.aiuto h3 { margin: 6px 0 0; font-family: var(--display); font-weight: var(--dw); font-size: 17px; color: var(--title); }
+.aiuto h3, .sheet .h-sez { margin: 6px 0 0; font-family: var(--display); font-weight: var(--dw); font-size: 17px; color: var(--title); }
+#i-export, #i-excel { min-height: 44px; }
 .aiuto p { margin: 0; font-size: 14px; line-height: 1.5; }
 .aiuto kbd { font-family: var(--mono); font-size: 12px; border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; }
 .strumenti { display: flex; flex-direction: column; gap: 12px; }
@@ -440,6 +441,13 @@ details.edit .inner { display: flex; flex-direction: column; gap: 12px; }
 .result div { min-width: 0; }
 .result b { display: block; font-size: 14px; line-height: 1.3; }
 .result span { font-size: 12.5px; color: var(--muted); }
+.result .tag-gia { display: block; font-weight: 600; color: var(--accent); }
+.gia { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; justify-content: space-between; border-block: 1px solid var(--rule); padding: 8px 0; margin: 4px 0 12px; }
+.gia p { margin: 0; flex: 1 1 200px; min-width: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.gia p > * { display: block; }
+.gia b { color: var(--title); font-size: 15px; }
+.gia p > span { color: var(--muted); }
+.gia .link { flex: none; margin: 0; }
 
 .toast { position: fixed; left: 50%; bottom: calc(var(--dock-h, 70px) + 12px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 0 6px 0 16px; min-height: 44px; width: max-content; border-radius: 999px; font-size: 13.5px; z-index: 20; max-width: calc(100% - 32px); text-align: center; display: flex; gap: 10px; align-items: center; }
 .toast.top { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 10px); } /* sincronizzazione sul telefono: in alto, lontano dal menu (il punto esatto lo scrive toast()) */

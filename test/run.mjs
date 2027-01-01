@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium, startServers, results } from './lib.mjs';
 
-const ALL = ['interfaccia', 'altro', 'design', 'benvenuto', 'calma', 'chiaro', 'schermata', 'proposte', 'ricerche', 'accesso', 'sincronizzazione', 'aggiornamento', 'statistiche', 'schede', 'lettura', 'salvataggio', 'fonti', 'regole', 'trama', 'stelle', 'novita', 'novita-giro', 'sicurezza', 'isbn', 'isbn-verifica', 'limite-google', 'riletture', 'interrotti', 'apertura', 'guida-home', 'porta', 'funzioni', 'serie', 'frontespizio', 'firestore', 'robustezza'];
+const ALL = ['interfaccia', 'altro', 'design', 'benvenuto', 'calma', 'chiaro', 'schermata', 'proposte', 'ricerche', 'accesso', 'sincronizzazione', 'aggiornamento', 'statistiche', 'schede', 'lettura', 'salvataggio', 'fonti', 'regole', 'trama', 'stelle', 'novita', 'novita-giro', 'sicurezza', 'isbn', 'isbn-verifica', 'limite-google', 'riletture', 'interrotti', 'celho', 'excel', 'apertura', 'guida-home', 'porta', 'funzioni', 'serie', 'frontespizio', 'firestore', 'robustezza'];
 const args = process.argv.slice(2), inFila = args.includes('--in-fila'), nomi = args.filter(a => a !== '--in-fila');
 const chosen = nomi.length ? nomi : ALL;
 const unknown = chosen.filter(n => !ALL.includes(n));
