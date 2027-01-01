@@ -1,0 +1,125 @@
+# Icona di MyLibrary in 3D (gennaio 2027). Uso: python scaffale.py <variante> <file.png> [lato] [campioni]
+# Serve Blender come modulo (pip install bpy, Python 3.13). Non fa parte dell'app.
+import bpy, bmesh, sys, math
+from mathutils import Vector
+VAR, OUT = sys.argv[1], sys.argv[2]
+LATO = int(sys.argv[3]) if len(sys.argv) > 3 else 512
+CAMP = int(sys.argv[4]) if len(sys.argv) > 4 else 48
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+
+def lin(h):
+    f = lambda c: c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+    return tuple(f(int(h[i:i + 2], 16) / 255) for i in (1, 3, 5)) + (1,)
+def mat(nome, h, ruv=.55, **k):
+    m = bpy.data.materials.new(nome); m.use_nodes = True
+    b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    b.inputs['Base Color'].default_value = lin(h); b.inputs['Roughness'].default_value = ruv
+    b.inputs['Specular IOR Level'].default_value = k.get('luc', .5)
+    return m
+P, P2, CR, CR2 = mat('petrolio', '#1F4544', .9, luc=.08), mat('petrolio2', '#28555A', .8, luc=.12), mat('crema', '#F4EAD8', .5), mat('crema2', '#DCCBAE', .5)
+CO, PAG = mat('corallo', '#F06A5C', .45), mat('pagine', '#FFF8EA', .9)
+
+def oggetto(nome, bm, m, smusso=.02, seg=4, liscio=True):
+    me = bpy.data.meshes.new(nome); bm.to_mesh(me); bm.free(); me.materials.append(m)
+    o = bpy.data.objects.new(nome, me); sc.collection.objects.link(o)
+    if liscio:
+        for p in me.polygons: p.use_smooth = True
+    if smusso:
+        b = o.modifiers.new('b', 'BEVEL'); b.width = smusso; b.segments = seg; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(40); b.harden_normals = True
+    return o
+def estrudi(nome, punti, z0, z1, m, smusso=.02):
+    bm = bmesh.new(); f = bm.faces.new([bm.verts.new((x, y, z0)) for x, y in punti])
+    r = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(0, 0, z1 - z0), verts=[v for v in r['geom'] if isinstance(v, bmesh.types.BMVert)])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return oggetto(nome, bm, m, smusso)
+def scatola(nome, x0, x1, y0, y1, z0, z1, m, smusso=.03):
+    return estrudi(nome, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1, m, smusso)
+
+def libro(x, w, h, m, z=0, d=1.5, y=0, fasce=P, incl=0):
+    """Libro vero: dorso arrotondato, copertina sottile, blocco di pagine piu basso. x = centro."""
+    t, n, b = .055, 20, w * .30
+    arco = lambda r, q: [(r * math.sin(a), q - b * (r / (w / 2)) * math.cos(a)) for a in [(-math.pi / 2) + math.pi * i / n for i in range(n + 1)]]
+    est, inn = arco(w / 2, b), arco(w / 2 - t, b + .01)
+    c = estrudi('cop', est + [(w / 2, d), (w / 2 - t, d)] + list(reversed(inn)) + [(-w / 2 + t, d), (-w / 2, d)], 0, h, m, .012)
+    p = estrudi('pag', [(-w / 2 + t, b), (w / 2 - t, b), (w / 2 - t, d - .06), (-w / 2 + t, d - .06)], .04, h - .07, PAG, .005)
+    pz = [c, p]
+    if fasce:
+        for zz, hh in ((h - .30, .07), (h - .40, .025)):
+            e2 = [(px * 1.012, py - .008) for px, py in est]
+            pz.append(estrudi('fascia', e2 + [(w / 2 - .02, b + .02), (-w / 2 + .02, b + .02)], zz, zz + hh, fasce, 0))
+    e = bpy.data.objects.new('libro', None); sc.collection.objects.link(e)
+    for o in pz: o.parent = e
+    e.location = (x, y, z); e.rotation_euler = (0, math.radians(incl), 0)
+    return e
+def nastro(x, w, y, z0, z1, tacca=.18, sp=.035, curva=None):
+    """Segnalibro con la coda a V. curva(z) = quanto sporge in avanti."""
+    bm = bmesh.new(); n = 26; f = []
+    for i in range(n + 1):
+        k = i / n; riga = []
+        for j in range(7):
+            u = j / 6 * 2 - 1; fondo = z0 + tacca * (1 - abs(u)); z = z1 + (fondo - z1) * k
+            riga.append(bm.verts.new((x + u * w / 2, y - (curva(z) if curva else 0), z)))
+        f.append(riga)
+    for i in range(n):
+        for j in range(6): bm.faces.new((f[i][j], f[i][j + 1], f[i + 1][j + 1], f[i + 1][j]))
+    o = oggetto('nastro', bm, CO, 0); s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = sp; return o
+
+def luce(pos, mira, forza, lato, col=(1, 1, 1)):
+    l = bpy.data.lights.new('l', 'AREA'); l.energy = forza; l.size = lato; l.color = col
+    o = bpy.data.objects.new('l', l); o.location = pos; o.rotation_euler = (Vector(mira) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(o)
+def camera(pos, mira, mm):
+    c = bpy.data.cameras.new('c'); c.lens = mm; o = bpy.data.objects.new('c', c); o.location = pos
+    o.rotation_euler = (Vector(mira) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(o); sc.camera = o
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
+AMB = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs
+
+def M(z=0, d=1.5, y=0, W=.70, G=.05, H=(3.35, 2.6, 1.75, 2.6, 3.35)):
+    X = -(W * 5 + G * 4) / 2 + W / 2
+    for i, h in enumerate(H): libro(X + i * (W + G), W, h, CR2 if i % 2 else CR, z, d, y)
+
+def lingua(x, w, y0, y1, z, giu, tacca=.2):
+    """Segnalibro che esce da sotto il libro, arriva al bordo dell'asse e pende."""
+    r = .07; perc = [(y0, z)] + [(y1, z)] + [(y1 - r * math.sin(a), z - r + r * math.cos(a)) for a in [math.pi / 2 * i / 6 for i in range(1, 7)]]
+    zi = z - r; perc += [(y1 - r - .05 * math.sin(math.pi * i / 14), zi + (giu - zi) * i / 14) for i in range(1, 15)]
+    bm = bmesh.new(); f = []
+    for i, (y, zz) in enumerate(perc):
+        riga = []
+        for j in range(7):
+            u = j / 6 * 2 - 1; k = max(0, (i - 7) / (len(perc) - 8))
+            riga.append(bm.verts.new((x + u * w / 2, y, zz + tacca * (1 - abs(u)) * k)))
+        f.append(riga)
+    for a, b in zip(f, f[1:]):
+        for j in range(6): bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
+    o = oggetto('lingua', bm, CO, 0); m = o.modifiers.new('s', 'SOLIDIFY'); m.thickness = .035; m.offset = 0
+def scena(forza, lato, riemp, amb):
+    AMB['Color'].default_value = (1, .97, .92, 1); AMB['Strength'].default_value = amb
+    luce((-5, -8, 9), (0, 0, 1.5), forza, lato, (1, .95, .88)); luce((7, -8, 3), (0, 0, 2), riemp, 6)
+
+if VAR == 'nicchia':      # la casella di una libreria riempie tutta l'icona
+    L, D, T = 2.12, 1.9, 4.0
+    scatola('fondo', -3, 3, D, D + .2, -1, 5, P, 0)
+    scatola('base', -6, 6, -.45, D, -4, 0, P2, .07); scatola('alto', -6, 6, -.45, D, T, 8, P2, .07)
+    for s_ in (-1, 1): scatola('lato', min(s_ * L, s_ * 6), max(s_ * L, s_ * 6), -.44, D, .001, T - .001, P2, .0)
+    M(H=(3.2, 2.5, 1.7, 2.5, 3.2)); lingua(0, .44, .1, -.44, .03, -.62)
+    camera((0, -15.5, 5.0), (0, .1, 1.62), 106); scena(1000, 3, 260, .7)
+if VAR == 'mensola':      # una mensola sospesa, vista di tre quarti
+    scatola('muro', -14, 14, 1.95, 2.2, -14, 14, P, 0); scatola('asse', -2.2, 2.2, -.45, 1.95, -.36, 0, CR2, .07)
+    M(d=1.55, y=.05, H=(3.1, 2.45, 1.7, 2.45, 3.1)); lingua(0, .46, .1, -.44, .03, -1.15)
+    camera((6.2, -19, 7.6), (.03, .55, 1.02), 128); scena(1080, 2.6, 220, .6)
+if VAR == 'mobile':       # una libreria a due ripiani
+    scatola('muro', -16, 16, 2.0, 2.2, -16, 16, P, 0)
+    L, T = 1.95, .22
+    for s_ in (-1, 1): scatola('fianco', s_ * L - (T if s_ > 0 else 0), s_ * L + (0 if s_ > 0 else T), -.03, 1.98, -T, 4.72, CR2, .05)
+    for z in (-T, 2.25 - T / 2, 4.5): scatola('ripiano', -L + T - .01, L - T + .01, 0, 1.9, z, z + T, CR2, .04)
+    scatola('schiena', -L + T - .01, L - T + .01, 1.8, 1.9, 0, 4.5, P2, 0)
+    def fila(z, lib):
+        x = -L + T + .05
+        for w_, h, m in lib: libro(x + w_ / 2, w_, h, m, z, 1.45, .14); x += w_ + .05
+    fila(2.25 + T / 2, ((.68, 1.9, CR), (.6, 1.6, CO), (.68, 1.8, CR2))); libro(1.18, .62, 1.72, CR, 2.25 + T / 2 + .0, 1.45, .14, incl=-13)
+    fila(0, ((.62, 1.6, CR2), (.7, 1.95, CR), (.62, 1.7, CR2), (.7, 1.9, CR), (.58, 1.5, CO)))
+    camera((6.0, -20, 7.4), (.06, .8, 2.2), 122); scena(1150, 2.6, 250, .6)
+
+sc.render.engine = 'CYCLES'; sc.cycles.samples = CAMP; sc.cycles.use_denoising = True; sc.cycles.device = 'CPU'
+sc.render.resolution_x = sc.render.resolution_y = LATO; sc.view_settings.view_transform = 'Standard'
+sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGB'; sc.render.filepath = OUT
+bpy.ops.render.render(write_still=True)
