@@ -119,7 +119,71 @@ if VAR == 'mobile':       # una libreria a due ripiani
     fila(0, ((.62, 1.6, CR2), (.7, 1.95, CR), (.62, 1.7, CR2), (.7, 1.9, CR), (.58, 1.5, CO)))
     camera((6.0, -20, 7.4), (.06, .8, 2.2), 122); scena(1150, 2.6, 250, .6)
 
+# ---- Versione realistica: materiali veri (tela, carta, ciliegio, raso) e luce radente calda ----
+def nodi(nome, ruv, **k):
+    m = mat(nome, '#FFFFFF', ruv, **k); t = m.node_tree; b = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED')
+    return m, t, b, t.nodes.new('ShaderNodeTexCoord').outputs['Object']
+def rumore(t, co, scala, det=6, ruv=.6, dist=0):
+    mp = t.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = scala; t.links.new(co, mp.inputs['Vector'])
+    n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = det; n.inputs['Roughness'].default_value = ruv; n.inputs['Distortion'].default_value = dist
+    t.links.new(mp.outputs['Vector'], n.inputs['Vector']); return n.outputs[0]
+def rampa(t, v, passi):
+    r = t.nodes.new('ShaderNodeValToRGB'); e = r.color_ramp.elements
+    while len(e) < len(passi): e.new(.5)
+    for x, (pos, h) in zip(e, passi): x.position = pos; x.color = lin(h)
+    t.links.new(v, r.inputs[0]); return r.outputs[0]
+def rilievo(t, b, v, forza, dist=.01, prima=None):
+    n = t.nodes.new('ShaderNodeBump'); n.inputs['Strength'].default_value = forza; n.inputs['Distance'].default_value = dist; t.links.new(v, n.inputs['Height'])
+    if prima: t.links.new(prima, n.inputs['Normal'])
+    t.links.new(n.outputs[0], b.inputs['Normal']); return n.outputs[0]
+def tela(nome, scuro, chiaro):
+    m, t, b, co = nodi(nome, .78, luc=.25)
+    t.links.new(rampa(t, rumore(t, co, (2.2, 2.2, 1.4), 9, .68), ((.32, scuro), (.62, chiaro))), b.inputs['Base Color'])
+    a = rilievo(t, b, rumore(t, co, (9, 9, 60), 2), .5, .016); rilievo(t, b, rumore(t, co, (60, 60, 9), 2), .5, .016, a)
+    return m
+def reale(libri):
+    global PAG, CO
+    muro, t, b, co = nodi('muro', .85, luc=.2)
+    t.links.new(rampa(t, rumore(t, co, (.5, .5, .5), 6), ((.3, '#1E3438'), (.7, '#284549'))), b.inputs['Base Color']); rilievo(t, b, rumore(t, co, (7, 7, 7), 10, .7), .22, .05)
+    legno, t, b, co = nodi('ciliegio', .38, luc=.5)
+    v = rumore(t, co, (.55, 5.5, 9), 9, .62, .7)
+    t.links.new(rampa(t, v, ((.28, '#6F301D'), (.48, '#9C4A30'), (.74, '#C67650'))), b.inputs['Base Color']); rilievo(t, b, rumore(t, co, (1.2, 45, 45), 4), .18, .01)
+    b.inputs['Coat Weight'].default_value = .25; b.inputs['Coat Roughness'].default_value = .25
+    PAG, t, b, co = nodi('carta', .95, luc=.1)
+    fogli = rumore(t, co, (46, .7, .7), 3, .8)
+    t.links.new(rampa(t, fogli, ((.36, '#BFA27A'), (.52, '#F1E2C6'), (.7, '#FFF7E6'))), b.inputs['Base Color']); rilievo(t, b, fogli, .6, .02)
+    CO, t, b, co = nodi('raso', .36, luc=.5); b.inputs['Base Color'].default_value = lin('#EC5A4A')
+    rilievo(t, b, rumore(t, co, (1.5, 60, 60), 2), .12, .01)
+    scatola('muro', -14, 14, 1.75, 2.0, -14, 14, muro, 0); scatola('asse', -2.25, 2.25, -.42, 1.75, -.34, 0, legno, .045)
+    tele = {'crema': tela('crema', '#DCCDB2', '#F8EFDF'), 'sabbia': tela('sabbia', '#BFA47C', '#DDC9A6'), 'petrolio': tela('petr', '#2A4E53', '#3E696E'), 'corallo': tela('cor', '#C9473B', '#F0705F')}
+    scure, chiare = mat('foglia scura', '#24403F', .4), mat('foglia chiara', '#F0DDB4', .35)
+    x = -sum(w for w, *_ in libri) / 2 - .012 * (len(libri) - 1)
+    for w, h, c, y, giro in libri:
+        e = libro(x + w / 2, w, h, tele[c], 0, 1.5, y, None); e.rotation_euler = (0, 0, math.radians(giro))
+        f = scure if c in ('crema', 'sabbia') else chiare; bb = w * .30
+        for zz, hh in ((h - .32, .06), (h - .42, .022), (.30, .06), (.24, .022)):   # impressioni sul dorso
+            pt = [(w / 2 * 1.006 * math.sin(a), bb - bb * 1.02 * math.cos(a)) for a in [-1.5 + 3.0 * i / 24 for i in range(25)]]
+            o = estrudi('fascia', pt + [(w / 2 - .03, bb + .02), (-w / 2 + .03, bb + .02)], zz, zz + hh, f, 0); o.parent = e
+        # capitello: il cordoncino corallo in testa al dorso, come nei libri rilegati
+        n = 12; pt = [((w / 2 - .06) * math.sin(a), bb - (bb - .05) * math.cos(a)) for a in [-1.3 + 2.6 * i / n for i in range(n + 1)]]
+        o = estrudi('capitello', pt, h - .09, h - .045, CO, 0); o.parent = e
+        x += w + .024
+    lingua(.02, .42, .12, -.41, .025, -1.18)
+    camera((6.2, -19, 6.9), (.0, .5, 1.0), 131)
+    AMB['Color'].default_value = (1, .93, .84, 1); AMB['Strength'].default_value = .34
+    luce((-6.5, -7.5, 8.0), (0, .3, 1.2), 1020, 1.5, (1, .86, .68))   # finestra calda, ombre nette
+    luce((6.5, -4, 4), (.6, .5, 1.4), 150, 2.5, (.80, .93, 1))         # schiarita fredda sul lato in ombra
+    luce((1, -10, -1), (0, 0, .6), 130, 5, (1, .85, .72))              # rimbalzo
+    l = bpy.data.lights.new('alone', 'POINT'); l.energy = 80; l.color = (1, .80, .55); l.shadow_soft_size = .5   # alone sul muro, dietro i libri
+    o = bpy.data.objects.new('alone', l); o.location = (.15, .75, 3.35); sc.collection.objects.link(o)
+    sc.view_settings.view_transform = 'Filmic'; sc.view_settings.look = 'High Contrast'; sc.view_settings.exposure = .62
+if VAR == 'reale':
+    reale(((.74, 3.1, 'crema', .05, .6), (.68, 2.45, 'sabbia', .0, -1), (.66, 1.68, 'crema', .06, .8), (.70, 2.42, 'sabbia', .03, -.5), (.76, 3.06, 'crema', .0, .9)))
+if VAR == 'reale-colori':
+    reale(((.74, 3.1, 'crema', .05, .6), (.68, 2.45, 'petrolio', .0, -1), (.66, 1.68, 'corallo', .06, .8), (.70, 2.42, 'sabbia', .03, -.5), (.76, 3.06, 'crema', .0, .9)))
+
 sc.render.engine = 'CYCLES'; sc.cycles.samples = CAMP; sc.cycles.use_denoising = True; sc.cycles.device = 'CPU'
-sc.render.resolution_x = sc.render.resolution_y = LATO; sc.view_settings.view_transform = 'Standard'
+sc.render.resolution_x = sc.render.resolution_y = LATO; 
+if not VAR.startswith('reale'): sc.view_settings.view_transform = 'Standard'
 sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGB'; sc.render.filepath = OUT
 bpy.ops.render.render(write_still=True)
