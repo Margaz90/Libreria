@@ -12,7 +12,7 @@ Indirizzo: https://mylibrary-2ea05.web.app/ (dalla v90; il vecchio https://marga
 | `cloud.js` | Sincronizzazione con Firebase, caricata solo se accedi |
 | `sw.js` | Service worker: funzionamento offline, aggiornamenti, copertine salvate sul telefono |
 | `manifest.webmanifest` | Nome, icona e aspetto quando è installata sulla Home |
-| `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` | Icone (la sorgente modificabile è `design/icona.html`) |
+| `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` | Icone (la sorgente modificabile è in `design/icona3d/`) |
 | `modello-libri.xlsx` | Il modello Excel da compilare per «Carica i libri» (si rigenera con `design/modello-libri.py`) |
 | `zxing.min.js` | Lettore dei codici a barre ISBN |
 | `test/` | Test automatici (non fanno parte dell'app) |

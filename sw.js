@@ -3,11 +3,11 @@
      Una versione nuova (VERSION) si scarica intera all'installazione, fresca dal server, e arriva con «Aggiorna».
    - Font, Firebase e copertine: copia locale prima, rete solo la prima volta.
    - Ricerche su Google Books: sempre dalla rete. */
-const VERSION = "v120";
+const VERSION = "v121.1";
 const SHELL = `libreria-shell-${VERSION}`;
 const ASSETS = "libreria-asset-v1";
 const LIBS = "libreria-lib-v1"; // lettore ISBN, font e Firebase: restano in cache tra una versione e l'altra, così funziona anche offline
-const SHELL_FILES = ["./", "index.html", "style.css", "app.js", "cloud.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"]; // cloud.js (v93): sincronizzazione sempre della stessa versione dell'app
+const SHELL_FILES = ["./", "index.html", "style.css", "app.js", "cloud.js", "manifest.webmanifest", "icon-192.png", "apple-touch-icon.png"]; // senza icon-512 (v121): serve solo installando l'app; cloud.js (v93): sincronizzazione sempre della stessa versione dell'app
 const MAX_ASSETS = 400;
 
 self.addEventListener("install", e => {

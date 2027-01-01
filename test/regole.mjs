@@ -410,6 +410,16 @@ export default async function run() {
     ok('privacy.html: responsabile, contatto, dove stanno i dati, servizi esterni, come cancellare', servono.every(x => pv.toLowerCase().includes(x.toLowerCase())), servono.filter(x => !pv.toLowerCase().includes(x.toLowerCase())).join(', '));
   }
 
+  { // ---- v121: icona «La mensola» ----
+    const misura = f => { const b = fs.readFileSync(path.join(ROOT, f)); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), kb: b.length / 1024 }; };
+    const attese = { 'apple-touch-icon.png': [180, 60], 'icon-192.png': [192, 45], 'icon-512.png': [512, 200], 'icon-maskable-512.png': [512, 200] };
+    const male = Object.entries(attese).filter(([f, [lato, kb]]) => { const m = misura(f); return m.w !== lato || m.h !== lato || m.kb > kb; }).map(([f]) => f);
+    ok('icona: le quattro misure sono giuste e leggere', !male.length, male.join(', '));
+    const man = JSON.parse(leggi('manifest.webmanifest')), html = leggi('index.html');
+    ok('icona: indirizzi con la versione del disegno, così il telefono non riprende quella vecchia dalla memoria', man.icons.every(i => i.src.endsWith('.png?v=121')) && /icon-192\.png\?v=121"/.test(html) && /apple-touch-icon\.png\?v=121"/.test(html));
+    ok('icona: quella da 512 non si scarica a ogni aggiornamento', !/SHELL_FILES = [^;]*icon-512/.test(leggi('sw.js')));
+  }
+
   ok('.firebaserc: progetto mylibrary-2ea05', !!rc && rc.projects && rc.projects.default === 'mylibrary-2ea05');
   const wf = leggi('.github/workflows/firebase.yml');
   ok('azione GitHub: su push a main, canale live, chiave dai Secrets', /branches:\s*\[\s*main\s*\]|branches:\s*\n\s*-\s*main/.test(wf) && /channelId:\s*live/.test(wf) && /projectId:\s*mylibrary-2ea05/.test(wf)
