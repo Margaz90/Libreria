@@ -141,6 +141,19 @@ def tela(nome, scuro, chiaro):
     t.links.new(rampa(t, rumore(t, co, (2.2, 2.2, 1.4), 9, .68), ((.32, scuro), (.62, chiaro))), b.inputs['Base Color'])
     a = rilievo(t, b, rumore(t, co, (9, 9, 60), 2), .12 if PICCOLA else .5, .016); rilievo(t, b, rumore(t, co, (60, 60, 9), 2), .12 if PICCOLA else .5, .016, a)
     return m
+TITOLI = ('I PROMESSI SPOSI', 'PINOCCHIO', 'ODISSEA', 'DECAMERON', 'DIVINA COMMEDIA')   # classici di pubblico dominio
+def titolo(testo, w, h, m):
+    """Titolo stampato sul dorso, dal basso in alto, incurvato come il dorso. Carattere: Fraunces (variabile FONT)."""
+    import os
+    c = bpy.data.curves.new('t', 'FONT'); c.body = testo; c.font = bpy.data.fonts.load(os.environ['FONT']); c.size = 1; c.align_x = c.align_y = 'CENTER'; c.space_character = 1.06; c.resolution_u = 6
+    o = bpy.data.objects.new('t', c); sc.collection.objects.link(o); bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
+    spazio = h - .46 - .30; xs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]
+    k = min(spazio / (max(xs) - min(xs)), w * .44 / (max(ys) - min(ys))); cy = (max(ys) + min(ys)) / 2; cx = (max(xs) + min(xs)) / 2
+    for v in me.vertices:
+        x, z = -(v.co.y - cy) * k, (v.co.x - cx) * k + (h - .46) / 2
+        v.co = (x, w * .30 * (1 - math.sqrt(1 - (2 * x / w) ** 2)) - .007, z)
+    me.materials.append(m); o = bpy.data.objects.new('titolo', me); sc.collection.objects.link(o); return o
 PICCOLA, MARGINE = 'piccola' in VAR, 'margine' in VAR
 def reale(libri, ritocco=False, larga=False):
     global PAG, CO
@@ -160,12 +173,13 @@ def reale(libri, ritocco=False, larga=False):
     tele = {'crema': tela('crema', '#DCCDB2', '#F8EFDF'), 'sabbia': tela('sabbia', '#BFA47C', '#DDC9A6'), 'petrolio': tela('petr', '#2A4E53', '#3E696E'), 'corallo': tela('cor', *(('#D24C3E', '#F26A5A') if ritocco else ('#C9473B', '#F0705F'))), 'salvia': tela('salvia', '#57807F', '#7B9F9C')}
     scure, chiare = mat('foglia scura', '#24403F', .7 if ritocco else .4), mat('foglia chiara', '#F0DDB4', .35)
     x = -sum(w for w, *_ in libri) / 2 - .012 * (len(libri) - 1)
-    for w, h, c, y, giro in libri:
+    for i, (w, h, c, y, giro) in enumerate(libri):
         e = libro(x + w / 2, w, h, tele[c], 0, 1.5, y, None); e.rotation_euler = (0, 0, math.radians(giro))
         f = scure if c in ('crema', 'sabbia') else chiare; bb = w * .30
         for zz, hh in (((h - .46, .13),) if ritocco else ((h - .32, .06), (h - .42, .022), (.30, .06), (.24, .022))):   # impressioni sul dorso
             pt = [(w / 2 * 1.006 * math.sin(a), bb - bb * (1.006 if ritocco else 1.02) * math.cos(a)) for a in [-1.5 + 3.0 * i / 24 for i in range(25)]]
             o = estrudi('fascia', pt + [(w / 2 - .03, bb + .02), (-w / 2 + .03, bb + .02)], zz, zz + hh, f, 0); o.parent = e
+        if 'titoli' in VAR: titolo(TITOLI[i], w, h, f).parent = e
         # capitello: il cordoncino corallo in testa al dorso, come nei libri rilegati
         n = 12; pt = [((w / 2 - .06) * math.sin(a), bb - (bb - .05) * math.cos(a)) for a in [-1.3 + 2.6 * i / n for i in range(n + 1)]]
         o = estrudi('capitello', pt, h - .09, h - .045, CO, 0); o.parent = e
