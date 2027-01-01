@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Icona MyLibrary: proposte di gennaio 2027</title>
+<style>
+body{margin:0;padding:36px;background:#F7F2EA;color:#1F2A2B;font:16px/1.45 Inter,-apple-system,system-ui,sans-serif;box-sizing:border-box}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:36px 32px;max-width:1060px;margin:auto}
+svg{border-radius:22.4%;display:block}.r{display:flex;gap:14px;align-items:center;margin-top:14px}.r div{padding:12px;border-radius:14px;display:flex;gap:12px}
+.l{background:linear-gradient(135deg,#dfe7ee,#f3dcd2)}.d{background:linear-gradient(135deg,#1b2233,#3a2b3f)}h2{font-size:20px;margin:0 0 12px}
+</style></head><body><div class="g" id="g"></div>
+<script>
+const P="#24403F",CR="#F4EAD8",C2="#DCCBAE",CO="#F06A5C",OC="#E9B44C",TE="#4E8C86";
+let n=0;
+const nastro=(x,w,y0,y1,t,f=CO)=>`<path d="M${x-w/2} ${y0}H${x+w/2}V${y1}L${x} ${y1-t}L${x-w/2} ${y1}Z" fill="${f}" stroke="${f}" stroke-width="10" stroke-linejoin="round"/>`;
+const sf=(a,b)=>{const i="s"+ ++n;return `<defs><linearGradient id="${i}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#${i})"/>`};
+const A={
+ // Una M fatta di libri: due dritti, due appoggiati che si toccano al centro
+ "A · La M di libri":()=>{const W=132,t=250,b=790,cl="k"+ ++n;
+  return sf("#2F5B59","#1D3534")+
+  `<defs><clipPath id="${cl}"><rect x="0" y="${t}" width="1024" height="${b-t}"/></clipPath></defs>
+   <path d="M244 ${t+66}L512 662" stroke="${CO}" stroke-width="${W}" stroke-linecap="round"/>
+   <path d="M780 ${t+66}L512 662" stroke="${OC}" stroke-width="${W}" stroke-linecap="round"/>
+   <rect x="178" y="${t}" width="${W}" height="${b-t}" rx="34" fill="${CR}"/><rect x="714" y="${t}" width="${W}" height="${b-t}" rx="34" fill="${CR}"/>
+   ${[178,714].map(x=>`<rect x="${x}" y="${b-130}" width="${W}" height="22" fill="${P}"/><rect x="${x}" y="${b-90}" width="${W}" height="10" fill="${P}"/>`).join("")}`},
+ // I dorsi di oggi: più colore, angoli morbidi, fondo chiaro
+ "B · Dorsi a colori":()=>{const W=138,G=14,T=[262,400,548,400,262],F=[P,CO,OC,TE,P],X=(1024-(W*5+G*4))/2;
+  return sf("#FFF9EE","#F1E2C8")+T.map((t,i)=>{const x=X+i*(W+G);return `<rect x="${x}" y="${t}" width="${W}" height="${806-t}" rx="30" fill="${F[i]}"/><rect x="${x+34}" y="${t+66}" width="${W-68}" height="16" rx="8" fill="${CR}" opacity=".9"/>`}).join("")},
+ // Libro aperto: le pagine fanno la M, il segnalibro scende al centro
+ "C · Libro aperto":()=>sf("#2F5B59","#1D3534")+
+  `<path d="M512 392C430 300 290 280 168 312a24 24 0 0 0-18 23V716a24 24 0 0 0 30 23C300 712 428 728 512 800C596 728 724 712 844 739a24 24 0 0 0 30-23V335a24 24 0 0 0-18-23C734 280 594 300 512 392Z" fill="${CR}"/>
+   <path d="M512 392C594 300 734 280 856 312a24 24 0 0 1 18 23V716a24 24 0 0 1-30 23C724 712 596 728 512 800Z" fill="${C2}"/>`+nastro(512,104,250,610,58),
+ // Un libro solo, visto di fronte, con il segnalibro: la forma più semplice
+ "D · Il libro":()=>sf("#F47F70","#DB5345")+
+  `<rect x="262" y="196" width="520" height="650" rx="64" fill="#8E2F28" opacity=".28"/>
+   <path d="M306 176H702a60 60 0 0 1 60 60V788a60 60 0 0 1-60 60H306a68 68 0 0 1-68-68V244a68 68 0 0 1 68-68Z" fill="${P}"/>
+   <path d="M306 716H762V788a60 60 0 0 1-60 60H306a66 66 0 0 1 0-132Z" fill="${P}"/><path d="M312 744H762V820H312a38 38 0 0 1 0-76Z" fill="${CR}"/>`+nastro(672,88,181,384,46,OC)+
+  `<path d="M392 640V404L500 540L608 404V640" fill="none" stroke="${CR}" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>`,
+ // Tre libri impilati, con il segnalibro che spunta
+ "E · La pila":()=>sf("#2F5B59","#1D3534")+
+  [[236,284,500,CO],[176,436,590,CR],[226,588,620,OC]].map(([x,y,w,f],i)=>`<rect x="${x}" y="${y}" width="${w}" height="138" rx="40" fill="${f}"/><rect x="${x+62}" y="${y}" width="18" height="138" fill="${P}" opacity=".55"/><rect x="${x+w-190}" y="${y+60}" width="120" height="18" rx="9" fill="${P}" opacity=".55"/>`).join("")+nastro(620,84,574,700,42,CO),
+ "Oggi":()=>{const W=118,G=16,T=[250,390,560,390,250],X=(1024-(W*5+G*4))/2;return `<rect width="1024" height="1024" fill="${P}"/>`+T.map((t,i)=>{const x=X+i*(W+G);return `<rect x="${x}" y="${t}" width="${W}" height="${824-t}" rx="12" fill="${i%2?C2:CR}"/><rect x="${x}" y="${t+44}" width="${W}" height="12" fill="${P}" opacity=".75"/><rect x="${x}" y="${t+66}" width="${W}" height="5" fill="${P}" opacity=".75"/>`}).join("")+`<rect x="${X-30}" y="812" width="${W*5+G*4+60}" height="22" rx="11" fill="${C2}"/><path d="M475 0H549V524L512 478L475 524Z" fill="${CO}"/>`}
+};
+const svg=(k,s)=>`<svg viewBox="0 0 1024 1024" width="${s}" height="${s}" fill="none" role="img" aria-label="${k}">${A[k]()}</svg>`;
+g.innerHTML=Object.keys(A).map(k=>`<section><h2>${k}</h2>${svg(k,250)}<div class="r"><div class="l">${svg(k,60)}</div><div class="d">${svg(k,60)}</div>${svg(k,29)}</div></section>`).join("");
+</script></body></html>
