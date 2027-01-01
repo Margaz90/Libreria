@@ -141,34 +141,36 @@ def tela(nome, scuro, chiaro):
     t.links.new(rampa(t, rumore(t, co, (2.2, 2.2, 1.4), 9, .68), ((.32, scuro), (.62, chiaro))), b.inputs['Base Color'])
     a = rilievo(t, b, rumore(t, co, (9, 9, 60), 2), .5, .016); rilievo(t, b, rumore(t, co, (60, 60, 9), 2), .5, .016, a)
     return m
-def reale(libri):
+def reale(libri, ritocco=False, larga=False):
     global PAG, CO
     muro, t, b, co = nodi('muro', .85, luc=.2)
     t.links.new(rampa(t, rumore(t, co, (.5, .5, .5), 6), ((.3, '#1E3438'), (.7, '#284549'))), b.inputs['Base Color']); rilievo(t, b, rumore(t, co, (7, 7, 7), 10, .7), .22, .05)
     legno, t, b, co = nodi('ciliegio', .38, luc=.5)
     v = rumore(t, co, (.55, 5.5, 9), 9, .62, .7)
     t.links.new(rampa(t, v, ((.28, '#6F301D'), (.48, '#9C4A30'), (.74, '#C67650'))), b.inputs['Base Color']); rilievo(t, b, rumore(t, co, (1.2, 45, 45), 4), .18, .01)
+    if ritocco: t.links.new(rampa(t, v, ((.28, '#47190F'), (.48, '#6B2D1C'), (.74, '#96503A'))), b.inputs['Base Color'])   # ciliegio scuro: stacca dal segnalibro
     b.inputs['Coat Weight'].default_value = .25; b.inputs['Coat Roughness'].default_value = .25
     PAG, t, b, co = nodi('carta', .95, luc=.1)
     fogli = rumore(t, co, (46, .7, .7), 3, .8)
     t.links.new(rampa(t, fogli, ((.36, '#BFA27A'), (.52, '#F1E2C6'), (.7, '#FFF7E6'))), b.inputs['Base Color']); rilievo(t, b, fogli, .6, .02)
     CO, t, b, co = nodi('raso', .36, luc=.5); b.inputs['Base Color'].default_value = lin('#EC5A4A')
     rilievo(t, b, rumore(t, co, (1.5, 60, 60), 2), .12, .01)
-    scatola('muro', -14, 14, 1.75, 2.0, -14, 14, muro, 0); scatola('asse', -2.25, 2.25, -.42, 1.75, -.34, 0, legno, .045)
-    tele = {'crema': tela('crema', '#DCCDB2', '#F8EFDF'), 'sabbia': tela('sabbia', '#BFA47C', '#DDC9A6'), 'petrolio': tela('petr', '#2A4E53', '#3E696E'), 'corallo': tela('cor', '#C9473B', '#F0705F')}
-    scure, chiare = mat('foglia scura', '#24403F', .4), mat('foglia chiara', '#F0DDB4', .35)
+    scatola('muro', -14, 14, 1.75, 2.0, -14, 14, muro, 0); scatola('asse', -9 if larga else -2.25, 9 if larga else 2.25, -.42, 1.75, -.40 if ritocco else -.34, 0, legno, .045)
+    tele = {'crema': tela('crema', '#DCCDB2', '#F8EFDF'), 'sabbia': tela('sabbia', '#BFA47C', '#DDC9A6'), 'petrolio': tela('petr', '#2A4E53', '#3E696E'), 'corallo': tela('cor', '#C9473B', '#F0705F'), 'salvia': tela('salvia', '#4F8583', '#74A5A1')}
+    scure, chiare = mat('foglia scura', '#24403F', .7 if ritocco else .4), mat('foglia chiara', '#F0DDB4', .35)
     x = -sum(w for w, *_ in libri) / 2 - .012 * (len(libri) - 1)
     for w, h, c, y, giro in libri:
         e = libro(x + w / 2, w, h, tele[c], 0, 1.5, y, None); e.rotation_euler = (0, 0, math.radians(giro))
         f = scure if c in ('crema', 'sabbia') else chiare; bb = w * .30
-        for zz, hh in ((h - .32, .06), (h - .42, .022), (.30, .06), (.24, .022)):   # impressioni sul dorso
-            pt = [(w / 2 * 1.006 * math.sin(a), bb - bb * 1.02 * math.cos(a)) for a in [-1.5 + 3.0 * i / 24 for i in range(25)]]
+        for zz, hh in (((h - .46, .13),) if ritocco else ((h - .32, .06), (h - .42, .022), (.30, .06), (.24, .022))):   # impressioni sul dorso
+            pt = [(w / 2 * 1.006 * math.sin(a), bb - bb * (1.006 if ritocco else 1.02) * math.cos(a)) for a in [-1.5 + 3.0 * i / 24 for i in range(25)]]
             o = estrudi('fascia', pt + [(w / 2 - .03, bb + .02), (-w / 2 + .03, bb + .02)], zz, zz + hh, f, 0); o.parent = e
         # capitello: il cordoncino corallo in testa al dorso, come nei libri rilegati
         n = 12; pt = [((w / 2 - .06) * math.sin(a), bb - (bb - .05) * math.cos(a)) for a in [-1.3 + 2.6 * i / n for i in range(n + 1)]]
         o = estrudi('capitello', pt, h - .09, h - .045, CO, 0); o.parent = e
         x += w + .024
-    lingua(.02, .42, .12, -.41, .025, -1.18)
+    lingua(.02, .50 if ritocco else .42, .12, -.41, .025, -1.25 if ritocco else -1.18)
+    if ritocco: return finale(larga)
     camera((6.2, -19, 6.9), (.0, .5, 1.0), 131)
     AMB['Color'].default_value = (1, .93, .84, 1); AMB['Strength'].default_value = .34
     luce((-6.5, -7.5, 8.0), (0, .3, 1.2), 1020, 1.5, (1, .86, .68))   # finestra calda, ombre nette
@@ -177,6 +179,18 @@ def reale(libri):
     l = bpy.data.lights.new('alone', 'POINT'); l.energy = 80; l.color = (1, .80, .55); l.shadow_soft_size = .5   # alone sul muro, dietro i libri
     o = bpy.data.objects.new('alone', l); o.location = (.15, .75, 3.35); sc.collection.objects.link(o)
     sc.view_settings.view_transform = 'Filmic'; sc.view_settings.look = 'High Contrast'; sc.view_settings.exposure = .62
+def finale(larga):
+    # punto di vista piu basso e dorsi dritti (obiettivo decentrato): la M si legge
+    camera((3.3, -19, .98) if larga else (4.6, -19, .98), (.05 if larga else .0, .5, .93 if larga else .96), 127 if larga else 128)
+    c = sc.camera; c.location.z += 4.3; c.data.shift_y = -4.3 / 19.9 * c.data.lens / 36 + (.0 if larga else .0)
+    AMB['Color'].default_value = (1, .93, .84, 1); AMB['Strength'].default_value = .30
+    luce((-6.5, -7.5, 7.5), (0, .3, 1.2), 1080, 1.5, (1, .86, .68)); luce((6.5, -4, 4), (.6, .5, 1.4), 130, 2.5, (.80, .93, 1)); luce((1, -10, -1), (0, 0, .6), 120, 5, (1, .85, .72))
+    l = bpy.data.lights.new('alone', 'POINT'); l.energy = 42; l.color = (1, .80, .55); l.shadow_soft_size = .5
+    o = bpy.data.objects.new('alone', l); o.location = (.0, .85, 2.75); sc.collection.objects.link(o)
+    sc.view_settings.view_transform = 'Filmic'; sc.view_settings.look = 'High Contrast'; sc.view_settings.exposure = .62
+NUOVI = ((.80, 3.1, 'crema', .05, .6), (.72, 2.4, 'salvia', .0, -1), (.70, 1.62, 'corallo', .06, .8), (.72, 2.4, 'sabbia', .03, -.5), (.80, 3.1, 'crema', .0, .9))
+if VAR == 'reale-b3': reale(NUOVI, ritocco=True)
+if VAR == 'reale-b4': reale(NUOVI, ritocco=True, larga=True)
 if VAR == 'reale':
     reale(((.74, 3.1, 'crema', .05, .6), (.68, 2.45, 'sabbia', .0, -1), (.66, 1.68, 'crema', .06, .8), (.70, 2.42, 'sabbia', .03, -.5), (.76, 3.06, 'crema', .0, .9)))
 if VAR == 'reale-colori':
