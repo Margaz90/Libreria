@@ -250,9 +250,10 @@ async function dettaglio(browser) {
   await p.locator('.nov-card [data-nov="p1"]').first().click(); await p.waitForSelector('.nov-det');
   const t = await p.locator('.nov-det').innerText();
   ok('dettaglio dalla copertina: titolo, autore, pagine, genere, voto, motivo, trama completa, ISBN', /La spia nuova/.test(t) && /Anna Nuova/.test(t) && /352 pagine/.test(t) && /Thriller/.test(t) && /★ 4,2 · 1\.350 voti/.test(t) && /Hai letto 2 thriller/.test(t) && /Londra piovosa/.test(t) && /Molto lunga\. Molto lunga/.test(t) && /9788804222222/.test(t), t);
-  const bs = await p.locator('.nov-det .actions button').all();
-  ok('dettaglio: i tre pulsanti stanno su una riga', new Set((await Promise.all(bs.map(b => b.boundingBox()))).map(b => b.y)).size === 1);
-  ok('dettaglio: «Lista dei desideri», «Non mi interessa» e «Chiudi», alti almeno 44 px', JSON.stringify(await p.locator('.nov-det .actions button').allInnerTexts()) === JSON.stringify(['Lista dei desideri', 'Non mi interessa', 'Chiudi']) && (await Promise.all(bs.map(b => b.boundingBox()))).every(b => b.height >= 44));
+  // Misurati nello stesso istante: uno alla volta, mentre la scheda sale, avevano altezze diverse (1 gennaio 2027).
+  const ys = await p.locator('.nov-det .actions button').evaluateAll(bs => bs.map(b => b.getBoundingClientRect().y));
+  ok('dettaglio: i tre pulsanti stanno su una riga', ys.length === 3 && new Set(ys).size === 1, JSON.stringify(ys));
+  ok('dettaglio: «Lista dei desideri», «Non mi interessa» e «Chiudi», alti almeno 44 px', JSON.stringify(await p.locator('.nov-det .actions button').allInnerTexts()) === JSON.stringify(['Lista dei desideri', 'Non mi interessa', 'Chiudi']) && (await p.locator('.nov-det .actions button').evaluateAll(bs => bs.map(b => b.offsetHeight))).every(h => h >= 44));
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   ok('dettaglio: Esc chiude', await p.locator('.nov-det').count() === 0);
   await p.locator('.nov-out [data-nov="u1"]').first().click(); await p.waitForSelector('.nov-det');
