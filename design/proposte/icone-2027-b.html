@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Icona MyLibrary: secondo giro</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&display=swap">
+<style>
+body{margin:0;padding:36px;background:#F3F1EE;color:#1F2A2B;font:16px/1.45 Inter,-apple-system,system-ui,sans-serif;box-sizing:border-box}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:40px 32px;max-width:860px;margin:auto}
+svg{display:block}.r{display:flex;gap:14px;align-items:center;margin-top:16px}.r div{padding:12px;border-radius:14px}
+.l{background:linear-gradient(135deg,#dfe7ee,#f3dcd2)}.d{background:linear-gradient(135deg,#1b2233,#3a2b3f)}h2{font-size:20px;margin:0 0 12px}
+</style></head><body><div class="g" id="g"></div>
+<script>
+// Ogni disegno riceve u(), che dà nomi unici ai gradienti. Maschera simile a quella di iOS.
+const SQ="M330 0H694C880 0 1024 144 1024 330V694C1024 880 880 1024 694 1024H330C144 1024 0 880 0 694V330C0 144 144 0 330 0Z".replace(/330/g,"300").replace(/694/g,"724").replace(/144/g,"96").replace(/880/g,"928");
+let n=0;
+const lg=(i,a,x1=0,y1=0,x2=0,y2=1)=>`<linearGradient id="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${a.map(([o,c,k])=>`<stop offset="${o}" stop-color="${c}" stop-opacity="${k??1}"/>`).join("")}</linearGradient>`;
+const rg=(i,a,cx=.5,cy=.5,r=.5)=>`<radialGradient id="${i}" cx="${cx}" cy="${cy}" r="${r}">${a.map(([o,c,k])=>`<stop offset="${o}" stop-color="${c}" stop-opacity="${k??1}"/>`).join("")}</radialGradient>`;
+const om=(i,dy,b,c,o)=>`<filter id="${i}" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="${dy}" stdDeviation="${b}" flood-color="${c}" flood-opacity="${o}"/></filter>`;
+const fondo=i=>`<rect width="1024" height="1024" fill="url(#${i})"/>`;
+const A={
+"1 · Il segno":u=>`<defs>${lg(u+"b",[[0,"#FF8A73"],[1,"#E24B3F"]])}${lg(u+"l",[[0,"#FFFDF8"],[1,"#FBE9D6"]])}${lg(u+"r",[[0,"#F3D3BE"],[1,"#FFEFE0"]],0,0,1,0)}${om(u+"o",26,30,"#7A1710",.38)}</defs>${fondo(u+"b")}
+ <g filter="url(#${u}o)" stroke-width="44" stroke-linejoin="round"><path d="M250 250L512 488V812L250 724Z" fill="url(#${u}l)" stroke="url(#${u}l)"/><path d="M774 250L512 488V812L774 724Z" fill="url(#${u}r)" stroke="url(#${u}r)"/></g>`,
+"2 · L'alba":u=>`<defs>${lg(u+"b",[[0,"#173F49"],[.42,"#3E7F80"],[.72,"#F2A47C"],[1,"#F47F63"]])}${rg(u+"g",[[0,"#FFE7AE",.95],[.45,"#FFC978",.45],[1,"#FFC978",0]])}${lg(u+"m",[[0,"#FFF6D8"],[1,"#FFC44F"]])}${lg(u+"l",[[0,"#FFFEFA"],[1,"#F9E4C9"]])}${lg(u+"r",[[0,"#F4D9BB"],[.5,"#FFF1DD"],[1,"#F3D6B4"]],0,0,1,0)}${om(u+"o",20,26,"#6B2A1C",.42)}</defs>${fondo(u+"b")}
+ <circle cx="512" cy="500" r="430" fill="url(#${u}g)"/><circle cx="512" cy="478" r="222" fill="url(#${u}m)"/>
+ <g filter="url(#${u}o)" stroke-width="28" stroke-linejoin="round"><path d="M512 600C424 520 292 500 160 532V782C292 752 424 770 512 846Z" fill="url(#${u}l)" stroke="url(#${u}l)"/><path d="M512 600C600 520 732 500 864 532V782C732 752 600 770 512 846Z" fill="url(#${u}r)" stroke="url(#${u}r)"/></g>`,
+"3 · La pagina":u=>`<defs>${lg(u+"b",[[0,"#FFFCF5"],[1,"#F4E6CF"]])}${lg(u+"c",[[0,"#FF8A73"],[1,"#DD4539"]],0,0,1,1)}${lg(u+"f",[[0,"#FFFFFF"],[.55,"#F7E7D2"],[1,"#D9BE9C"]],0,1,1,0)}${om(u+"o",20,26,"#6B4522",.42)}</defs><rect width="1024" height="1024" fill="url(#${u}c)"/>
+ <path d="M0 0H690L1024 334V1024H0Z" fill="url(#${u}b)"/><path d="M690 0L1024 334H762A72 72 0 0 1 690 262Z" fill="url(#${u}f)" filter="url(#${u}o)"/>
+ <text x="500" y="800" text-anchor="middle" font-family="Fraunces" font-size="600" font-weight="600" fill="#24403F" style="font-variation-settings:'opsz' 144">M</text>`,
+"4 · Il gufo lettore":u=>`<defs>${lg(u+"b",[[0,"#FFD982"],[1,"#F5A84B"]])}${lg(u+"g",[[0,"#3C7A78"],[1,"#1E4547"]])}${lg(u+"c",[[0,"#FF7F6C"],[1,"#DC4A3E"]])}${rg(u+"e",[[0,"#FFFFFF"],[1,"#FFF3DF"]])}${om(u+"o",18,22,"#7A3B10",.35)}</defs>${fondo(u+"b")}
+ <g filter="url(#${u}o)"><path d="M232 190C300 196 352 222 392 252C468 228 556 228 632 252C672 222 724 196 792 190C806 262 800 330 806 400C850 560 838 760 780 900H244C186 760 174 560 218 400C224 330 218 262 232 190Z" fill="url(#${u}g)"/></g>
+ <circle cx="378" cy="440" r="142" fill="url(#${u}e)"/><circle cx="646" cy="440" r="142" fill="url(#${u}e)"/>
+ <circle cx="396" cy="470" r="80" fill="#14292B"/><circle cx="628" cy="470" r="80" fill="#14292B"/><circle cx="424" cy="436" r="27" fill="#fff"/><circle cx="656" cy="436" r="27" fill="#fff"/>
+ <path d="M512 500C540 520 552 546 548 566C540 590 524 606 512 616C500 606 484 590 476 566C472 546 484 520 512 500Z" fill="#FFB23F"/>
+ <g filter="url(#${u}o)"><path d="M512 690C420 640 290 630 150 652V924C290 904 420 912 512 962C604 912 734 904 874 924V652C734 630 604 640 512 690Z" fill="url(#${u}c)" stroke="url(#${u}c)" stroke-width="26" stroke-linejoin="round"/></g><path d="M512 704V950" stroke="#A92F27" stroke-width="14" stroke-linecap="round" opacity=".55"/>
+ ${[250,774].map(x=>`<ellipse cx="${x}" cy="690" rx="66" ry="46" fill="#2C5F60"/>`).join("")}`
+};
+const svg=(k,s)=>{const u="i"+ ++n;return `<svg viewBox="0 0 1024 1024" width="${s}" height="${s}" role="img" aria-label="${k}"><clipPath id="${u}q"><path d="${SQ}"/></clipPath><g clip-path="url(#${u}q)">${A[k](u)}</g></svg>`};
+g.innerHTML=Object.keys(A).map(k=>`<section><h2>${k}</h2>${svg(k,340)}<div class="r"><div class="l">${svg(k,76)}</div><div class="d">${svg(k,76)}</div>${svg(k,34)}</div></section>`).join("");
+</script></body></html>
