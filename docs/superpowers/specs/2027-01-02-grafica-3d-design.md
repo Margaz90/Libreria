@@ -14,7 +14,7 @@ Tavole in `design/proposte/img/grafica-2027-*.jpg`, stili in `design/proposte/gr
 
 ## Passi (ognuno provato nell'anteprima)
 1. **Scaffali e dorsi** (v122.1, rivisto nelle v122.2 e v122.3).
-2. Libro in lettura e scheda in 3D.
+2. Libro in lettura e scheda in 3D (v122.4, fatto).
 3. Statistiche e Novità nello stesso stile, poi i piccoli movimenti (spenti con `prefers-reduced-motion`).
 
 ## Passo 1: regole

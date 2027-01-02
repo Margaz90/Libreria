@@ -26,13 +26,15 @@ async function etichette(browser) {
   await load(p, b);
   const tipi = await p.evaluate(() => {
     const out = {}; const add = (k, s) => { const e = document.querySelector(s); if (e) { const c = getComputedStyle(e); out[k] = c.letterSpacing + ' ' + c.fontSize; } };
-    add('rlabel', '#hero .rlabel'); return out;
+    return out; // dalla v122 «In lettura adesso» è una frase normale, non più in maiuscoletto (controllo sotto)
   });
+  const rl = await p.evaluate(() => { const c = getComputedStyle(document.querySelector('#hero .rlabel')); return { t: c.textTransform, l: c.letterSpacing, f: parseFloat(c.fontSize) }; });
   await p.locator('.dock .more').click(); await p.waitForTimeout(300);
   tipi.glabel = await p.evaluate(() => { const c = getComputedStyle(document.querySelector('.sheet .glabel')); return c.letterSpacing + ' ' + c.fontSize; });
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   await p.locator('#main [data-id]').first().click(); await p.waitForSelector('.sheet .field .label'); await p.waitForTimeout(200);
   tipi.label = await p.evaluate(() => { const c = getComputedStyle([...document.querySelectorAll('.sheet .field .label')].find(l => l.offsetParent)); return c.letterSpacing + ' ' + c.fontSize; });
+  ok('«In lettura adesso»: niente maiuscoletto', rl.t === 'none' && rl.l === 'normal' && rl.f >= 13, JSON.stringify(rl));
   ok('etichette in maiuscoletto: un solo stile (spaziatura e misura)', new Set(Object.values(tipi)).size === 1, JSON.stringify(tipi));
   const st = await stile(p, '#f-status-l');
   ok('scheda: «Stato» non si vede più sopra le linguette, ma resta per VoiceOver', st && !st.vis && st.txt === 'Stato' && (await p.getAttribute('.seg[aria-labelledby="f-status-l"]', 'aria-labelledby')) === 'f-status-l', JSON.stringify(st));

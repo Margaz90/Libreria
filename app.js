@@ -1575,6 +1575,19 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       <div class="ct">${esc(b.title)}</div><div class="ca">${esc(b.author || "")}</div>${img}${sno ? snoHTML(b) : ""}</div>`;
   }
 
+  // v122: il libro in 3D, solo CSS. "pagine" mostra il taglio con il segnalibro al punto di lettura (hero), "dorso" mostra il dorso (scheda).
+  // Spesso quanto le sue pagine; le facce oltre alla copertina sono decorative.
+  function libro3dHTML(b, lato) {
+    const { tot, pg } = progressOf(b), k = Math.min(.36, .1 + (tot || 280) / 3200).toFixed(3);
+    const tinta = b.cover ? `<img src="${esc(thumb(b.cover, 120))}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+    const sp = b.spine ? `<span class="sp foto" aria-hidden="true" style="background-image:url('${b.spine}')"></span>` : `<span class="sp" aria-hidden="true">${tinta}<span>${esc(b.title)}</span></span>`;
+    const facce = lato === "dorso" ? sp : `<span class="bk" aria-hidden="true">${tinta}</span><span class="pg" aria-hidden="true">${tot && pg ? "<b></b>" : ""}</span>`;
+    return `<div class="b3 ${lato}" style="--k:${k};--c:${colorOf(b)};--pct:${tot ? 100 * Math.min(pg, tot) / tot : 0}%"><span class="om"></span><div class="in">${facce}${coverHTML(b)}</div></div>`;
+  }
+  const rcoverHTML = b => `<button class="rcover" data-id="${esc(b.id)}" aria-label="Apri ${esc(b.title)}">${libro3dHTML(b, "pagine")}</button>`;
+  // Luce del colore del libro dietro l'intestazione della scheda
+  const aloneHTML = b => `<div class="alone" aria-hidden="true" style="--c:${colorOf(b)}">${b.cover ? `<img src="${esc(thumb(b.cover, 120))}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div>`;
+
   function renderTally() {
     const y = new Date().getFullYear();
     const t = today(), done = lettura.lettiNel(state.books, y, t); // come le Statistiche
@@ -1830,7 +1843,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     return `<div class="reading">${books.map(b => {
       const { tot, pg, pct } = progressOf(b);
       return `<article class="rcard">
-        <button class="rcover" data-id="${esc(b.id)}" aria-label="Apri ${esc(b.title)}">${coverHTML(b)}</button>
+        ${rcoverHTML(b)}
         <div class="rbody">
           <span class="rlabel">In lettura adesso</span>
           <h3>${esc(b.title)}</h3><p class="rmeta">${esc(b.author || "")}</p>${b.series ? `<p class="rmeta rser">${esc(serLabel(b))}</p>` : ""}
@@ -2339,7 +2352,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     root.querySelectorAll("[data-repeat]").forEach(btn => btn.onclick = () => { const b = state.books.find(x => x.id === btn.dataset.repeat); if (b && b.pageStep) pageQuick(b.id, { add: b.pageStep }); });
     root.querySelectorAll("[data-range]").forEach(r => {
       // Durante il trascinamento cambio solo il numero mostrato; salvo al rilascio.
-      r.oninput = () => { const n = root.querySelector(`[data-page="${CSS.escape(r.dataset.range)}"]`); if (n) n.value = r.value; r.setAttribute("aria-valuetext", `pagina ${r.value} di ${r.max}`); r.style.setProperty("--pct", 100 * r.value / r.max + "%"); };
+      r.oninput = () => { const n = root.querySelector(`[data-page="${CSS.escape(r.dataset.range)}"]`); if (n) n.value = r.value; r.setAttribute("aria-valuetext", `pagina ${r.value} di ${r.max}`); for (const e of [r, r.closest(".rcard")?.querySelector(".b3")]) e?.style.setProperty("--pct", 100 * r.value / r.max + "%"); };
       r.onchange = () => pageQuick(r.dataset.range, { to: Number(r.value), manual: true });
     });
     root.querySelectorAll("[data-finish]").forEach(btn => btn.onclick = () => { const b = state.books.find(x => x.id === btn.dataset.finish); if (b) setStatus(b, "letto"); });
@@ -2402,7 +2415,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       let html = null;
       if (el.classList.contains("spine")) html = spineHTML(b);
       else if (el.classList.contains("card")) html = cardHTML(b);
-      else if (el.classList.contains("rcover")) html = `<button class="rcover" data-id="${esc(b.id)}" aria-label="Apri ${esc(b.title)}">${coverHTML(b, 160)}</button>`;
+      else if (el.classList.contains("rcover")) html = rcoverHTML(b);
       if (!html) return;
       const t = document.createElement("template"); t.innerHTML = html.trim();
       const n = t.content.firstElementChild; el.replaceWith(n); wireItem(n);
@@ -2542,7 +2555,8 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
   // Copertina del frontespizio e quella di «Sullo scaffale» insieme.
   const lookCover = b => coverHTML(b).replace('class="cover', 'class="looks-cover cover');
   function coverSync(sheet, b) {
-    const a = $(".sheet-top .cover", sheet); if (a) a.outerHTML = coverHTML(b);
+    const a = $(".sheet-top .b3", sheet); if (a) a.outerHTML = libro3dHTML(b, "dorso");
+    const h = $(".sheet-top .alone", sheet); if (h) h.outerHTML = aloneHTML(b);
     const l = $(".looks-cover", sheet); if (l) l.outerHTML = lookCover(b);
   }
   function dataFields(b) {
@@ -3129,7 +3143,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
       : `${synB}${readingHead(b, false)}${readingMemo(b)}${nx}${colo}${looks}`;
     const sheet = openSheet(`
       <button class="x" id="s-close" type="button" aria-label="Chiudi la scheda">✕</button>
-      <header class="sheet-top"><div class="stc">${coverHTML(b)}${rateHTML(b)}</div><div>
+      <header class="sheet-top">${aloneHTML(b)}<div class="stc">${libro3dHTML(b, "dorso")}${rateHTML(b)}</div><div>
         <h2>${esc(b.title)}</h2><div class="sub">${esc(b.author || "Autore sconosciuto")}</div>
         ${b.series ? `<button class="sserie" type="button" data-series>${esc(serLabel(b))}</button>` : ""}
         <div class="kv">${b.callNo ? `<span class="callno">${esc(b.callNo)}</span>` : ""}${b.year ? `<span>${esc(b.year)}</span>` : ""}${b.pages ? `<span>${esc(b.pages)} pp.</span>` : ""}${b.genre ? `<span>${esc(b.genre)}</span>` : ""}</div>
@@ -3142,7 +3156,7 @@ FILTER NOT EXISTS { ?work wdt:P629 ?e0 } } LIMIT 500`, true) : []);
     if (!$("#f-status", sheet)) sheet.querySelectorAll("[id^=d-]").forEach(el => el.addEventListener("input", () => syncColophon(sheet))); // Desiderato: niente blocchi della lettura
     wireSearch(sheet, hit => fillData(sheet, hit, b, { keepYear: true }));
     const spPrev = $("#sp-prev", sheet), spRot = $("#sp-rot", sheet), spDel = $("#sp-del", sheet);
-    const spSync = () => { spPrev.innerHTML = spineHTML(b, "div"); spRot.hidden = spDel.hidden = !b.spine; };
+    const spSync = () => { spPrev.innerHTML = spineHTML(b, "div"); coverSync(sheet, b); spRot.hidden = spDel.hidden = !b.spine; };
     spSync();
     $("#sp-file", sheet).onchange = async e => {
       const f = e.target.files[0]; if (!f) return;

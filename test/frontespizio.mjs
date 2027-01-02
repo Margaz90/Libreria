@@ -130,9 +130,9 @@ async function aspetto(browser) {
   ]);
   await openBook(p, 'a1'); await p.waitForTimeout(500);
   const css = (sel, prop) => p.evaluate(([s, pr]) => getComputedStyle(document.querySelector(s))[pr], [sel, prop]);
-  const cb = await p.locator('.sheet-top .cover').boundingBox();
+  const cb = await p.locator('.sheet-top .b3').boundingBox(); // il libro in 3D: il riquadro, non la copertina girata
   const tb = await p.locator('.sheet h2').boundingBox();
-  ok('intestazione (proposta A): copertina 120 px a sinistra, titolo 24 px in Fraunces a destra, riga dei dati', Math.round(cb.width) === 120 && tb.x > cb.x + cb.width && await css('.sheet-top > div:last-child', 'textAlign') === 'right' && await css('.sheet h2', 'fontSize') === '24px' && /Fraunces/.test(await css('.sheet h2', 'fontFamily')) && await p.locator('.sheet-top .kv').count() === 1, JSON.stringify([cb, tb]));
+  ok('intestazione (v122): libro di 120 px a sinistra, titolo 24 px in Fraunces accanto, allineato a sinistra, riga dei dati', Math.round(cb.width) === 120 && tb.x > cb.x + cb.width && await css('.sheet-top > div:last-child', 'textAlign') !== 'right' && await css('.sheet h2', 'fontSize') === '24px' && /Fraunces/.test(await css('.sheet h2', 'fontFamily')) && await p.locator('.sheet-top .kv').count() === 1, JSON.stringify([cb, tb]));
   const rb = await p.locator('.sheet-top .rate').boundingBox();
   ok('stelle sotto la copertina, non più larghe di lei', rb.y >= cb.y + cb.height && rb.width <= cb.width + 1, JSON.stringify([rb, cb]));
   ok('barra Elimina/Salva fissa in basso', await css('.sheet-bar', 'position') === 'sticky');

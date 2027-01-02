@@ -76,7 +76,7 @@ header.top { padding-top: 22px; display: flex; flex-direction: column; gap: 6px;
 .sync-stato svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .sync-stato[data-s="attesa"] { color: var(--title); }
 .sync-stato[data-s="offline"] { color: var(--accent); }
-.exlibris { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.exlibris { font-size: 13.5px; line-height: 20px; color: var(--muted); }
 h1 { font-family: var(--display); font-weight: var(--dw); font-size: clamp(30px, 7vw, 44px); line-height: 1.05; letter-spacing: -.01em; margin: 0; white-space: nowrap; color: var(--title); }
 /* Segnalibro tra «My» e «Library»: scende sotto la riga, con la tacca a V; misure in em, segue la grandezza del titolo */
 h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 .07em; vertical-align: -.28em;
@@ -298,6 +298,24 @@ h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 
   .goal svg { width: 40px; height: 40px; }
 }
 
+/* Libro in 3D (v122): --w larghezza, --k spessore rispetto alla larghezza (dalle pagine), --pct punto di lettura */
+.b3 { --w: 120px; --d: calc(var(--w) * var(--k)); position: relative; flex: none; width: var(--w); height: calc(var(--w) * 1.5); perspective: 900px; }
+.b3 .in { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(3deg) rotateY(-28deg); }
+.b3.dorso .in { transform: rotateX(3deg) rotateY(32deg); }
+.b3 .in > * { position: absolute; display: block; }
+.b3 .in > .cover { display: flex; inset: 0; width: 100%; height: 100%; padding: 12px 10px; border-radius: 2px 4px 4px 2px; box-shadow: none; transform: translateZ(calc(var(--d) / 2)); }
+.b3 .in > .cover.photo { padding: 0; }
+.b3 .in > .cover .ct { font-size: 13px; } .b3 .in > .cover .ca { font-size: 8px; }
+.b3 .in > .cover::before { content: ""; position: absolute; inset: 0; z-index: 4; background: linear-gradient(90deg, rgba(0,0,0,.28), rgba(255,255,255,.28) 3%, rgba(0,0,0,.16) 6%, transparent 10%, rgba(255,255,255,.10) 60%, transparent); }
+.b3 .bk { inset: 0; overflow: hidden; border-radius: 2px 4px 4px 2px; background: var(--c); transform: translateZ(calc(var(--d) / -2)); }
+.b3 .pg { top: 1.5%; bottom: 1.5%; width: calc(var(--d) - 4px); right: calc(var(--d) / -2 + 5px); transform: rotateY(90deg); background: linear-gradient(90deg, rgba(0,0,0,.28), transparent 30%), repeating-linear-gradient(90deg, #F3EAD6 0 2px, #D9CCB0 2px 3px); }
+.b3 .pg b { position: absolute; top: 0; bottom: 0; width: 5px; left: min(var(--pct), 100% - 5px); background: #F06A5C; box-shadow: 1px 0 2px rgba(0,0,0,.35); }
+.b3 .sp { top: 0; bottom: 0; left: calc(var(--d) / -2); width: var(--d); overflow: hidden; background: var(--c) center / 100% 100%; transform: rotateY(-90deg); }
+.b3 .sp > span { position: absolute; inset: 10px 0; z-index: 1; writing-mode: vertical-rl; transform: rotate(180deg); font: 600 min(14px, calc(var(--d) * .6))/var(--d) var(--display); color: #FBF6EC; text-shadow: 0 1px 2px rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b3 .sp::after { content: ""; position: absolute; inset: 0; z-index: 2; background: linear-gradient(90deg, rgba(0,0,0,.42), rgba(255,255,255,.12) 50%, rgba(0,0,0,.22)); }
+.b3 .sp img, .b3 .bk img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(8px) saturate(1.8) contrast(.72) brightness(.53); transform: scale(1.5); }
+.b3 .om { position: absolute; left: 2%; right: -14%; bottom: -9px; height: 18px; background: radial-gradient(closest-side, rgba(10,20,20,.5), transparent); }
+
 /* Aggiornamento informazioni in sottofondo */
 .enrich { font-size: 13px; color: var(--muted); background: var(--surface); border: 1px dashed var(--rule); border-radius: 12px; padding: 8px 12px; }
 
@@ -306,10 +324,15 @@ h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 
 .hero-h { font: var(--dw) 21px var(--display); color: var(--title); margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
 .hero-h span { font: 500 12px var(--mono); color: var(--muted); }
 .hero .reading { grid-template-columns: 1fr; gap: 12px; }
-.hero .rcard { grid-template-columns: 76px 1fr; gap: 10px 14px; padding: 14px; border-radius: 18px; box-shadow: 0 10px 24px -18px var(--shadow); align-items: center; }
-.hero .rbody { gap: 4px; }
-.hero .rbody h3 { font-size: 19px; }
-.rlabel { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.hero .rcard { grid-template-columns: 124px minmax(0, 1fr); gap: 12px 14px; padding: 2px 2px 0 8px; background: none; border: 0; align-items: center; } /* v122: niente riquadro, il libro è l'oggetto */
+@media (max-width: 1023px) { .hero .rcard + .rcard { border-top: 1px solid var(--rule); border-radius: 0; padding-top: 16px; } }
+.hero .rcard .b3 { --w: 106px; }
+.hero .reading:has(.rcard + .rcard) .rcard { grid-template-columns: 98px minmax(0, 1fr); }
+.hero .reading:has(.rcard + .rcard) .b3 { --w: 80px; } /* più letture insieme: libri più piccoli */
+.hero .rbody { gap: 5px; }
+.hero .rbody h3 { font-size: 25px; line-height: 27px; overflow-wrap: anywhere; }
+.hero .reading:has(.rcard + .rcard) h3 { font-size: 21px; line-height: 24px; }
+.rlabel { font-size: 14px; color: var(--accent); font-weight: 600; }
 .rmeta { margin: 0; font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rmeta b { color: var(--accent); font-weight: 600; }
 /* Sotto, a tutta larghezza: cursore che fa da barra, pagina, +10 e «+N» */
@@ -413,13 +436,13 @@ h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 
 .sheet-top .cover .ca { font-size: 8px; }
 .kv { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .kv .callno { font-family: var(--mono); color: var(--ink); }
-.sheet.book .sheet-top { grid-template-columns: 120px minmax(0, 1fr); gap: 16px; }
-.sheet.book .sheet-top { position: relative; }
-.sheet.book .sheet-top::before { content: ""; position: absolute; left: 127px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--coral); } /* separatore tra copertina e testi */
-.sheet.book .sheet-top > div:last-child { align-self: end; padding-top: 36px; align-items: flex-end; text-align: right; gap: 4px; } /* testi a destra, in basso */
-.sheet.book[data-st="letto"] .sheet-top > div:last-child { padding-bottom: 30px; } /* l'ultima riga all'altezza delle stelle */
+.sheet.book .sheet-top { grid-template-columns: 132px minmax(0, 1fr); gap: 14px; position: relative; isolation: isolate; padding: 8px 0 6px; }
+.sheet.book .sheet-top .stc { gap: 16px; }
+.sheet.book .sheet-top > div:last-child { min-height: 180px; justify-content: center; padding-top: 34px; gap: 4px; } /* accanto al libro; sopra passa la ✕ */
+.sheet.book .sheet-top h2 { overflow-wrap: anywhere; line-height: 1.12; }
+.sheet.book .alone { position: absolute; display: block; z-index: -1; inset: -32px -16px -8px; overflow: hidden; opacity: .28; -webkit-mask-image: linear-gradient(95deg, #000 22%, rgba(0,0,0,.16) 46%, transparent), linear-gradient(#000 45%, transparent); mask-image: linear-gradient(95deg, #000 22%, rgba(0,0,0,.16) 46%, transparent), linear-gradient(#000 45%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; background: var(--c); }
+.sheet.book .alone img { width: 100%; height: 100%; object-fit: cover; filter: blur(30px) saturate(1.5); transform: scale(1.4); }
 .sheet.book .sheet-top .sub { margin-top: 0; }
-.sheet.book .sheet-top .kv { justify-content: flex-end; }
 .sheet.book .sheet-top .sserie { margin-top: 2px; }
 .synopsis { font-size: 14px; color: var(--muted); margin: 0; white-space: pre-line; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -804,7 +827,6 @@ html { scroll-behavior: smooth; }
 .sheet[data-st="in-lettura"] .rf .period { gap: 10px; }
 .sheet[data-st]:not([data-st="letto"]) .rate-f { display: none; } /* voto solo per i Letto */
 .sheet-top .stc { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.sheet-top .stc > .cover { align-self: stretch; }
 .sheet-top .rate-f { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .sheet-top .rate-f .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .sheet-top .rate { gap: 0; }
