@@ -1,0 +1,7 @@
+.row { background: var(--board-img) left bottom -10px / 600px 230px repeat-x, var(--board-img) 0 14px / 600px 230px repeat-x,
+ linear-gradient(90deg, rgba(92,62,36,.20), transparent 9px calc(100% - 9px), rgba(92,62,36,.20)),
+ radial-gradient(240px 110px at 34% 92px, rgba(255,255,255,.5), transparent) 0 14px / 100% 230px repeat-y,
+ linear-gradient(rgba(92,62,36,.26), rgba(92,62,36,.05) 30px, transparent 70px, rgba(92,62,36,.10) 205px) 0 14px / 100% 230px repeat-y, #E9DEC8;
+ box-shadow: inset 0 8px 14px -8px rgba(92,62,36,.45), inset 0 0 0 1px rgba(92,62,36,.14); }
+.row .spine { box-shadow: 4px 0 6px -2px rgba(60,40,25,.40), 0 2px 3px rgba(60,40,25,.35); }
+.spine .tinta img { filter: blur(10px) saturate(1.6) contrast(.78) brightness(.64); transform: scale(5); }
