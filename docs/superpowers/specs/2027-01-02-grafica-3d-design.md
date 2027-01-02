@@ -13,12 +13,13 @@ Tavole in `design/proposte/img/grafica-2027-*.jpg`, stili in `design/proposte/gr
 | **D. A + B** | le due insieme | **scelta da Diego il 2 gennaio 2027** |
 
 ## Passi (ognuno provato nell'anteprima)
-1. **Scaffali e dorsi** (v122.1, fatto).
+1. **Scaffali e dorsi** (v122.1, rivisto nella v122.2).
 2. Libro in lettura e scheda in 3D.
 3. Statistiche e Novità nello stesso stile, poi i piccoli movimenti (spenti con `prefers-reduced-motion`).
 
 ## Passo 1: regole
 - Solo CSS: nessuna immagine o libreria in più. Misure di dorsi e file invariate (204 px, passo 230 px).
-- Copertina del dorso sfumata e scurita: il titolo ha contrasto ≥ 4,5 anche su copertine bianche.
+- Parete salvia in chiaro, petrolio in scuro (v122.2, scelta di Diego: il petrolio in chiaro era «un pugno in un occhio»; scartate crema e legno chiaro).
+- Dorso a tinta unita, come la stoffa, col colore della copertina (v122.2: la copertina sfumata sembrava una foto sfocata). Il titolo ha contrasto ≥ 4,5 anche su copertine bianche.
 - Le foto dei dorsi restano nitide, con più volume.
 - Scorrimento misurato con 240 dorsi e processore 4 volte più lento: 16,7 ms a fotogramma, come prima.

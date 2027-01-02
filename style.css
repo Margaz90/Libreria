@@ -17,7 +17,10 @@
   --shelf-lo: #8A4429;
   --board-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='230'%3E%3Cdefs%3E%3ClinearGradient id='f' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23D68F66'/%3E%3Cstop offset='.25' stop-color='%23B1603F'/%3E%3Cstop offset='1' stop-color='%238A4429'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-opacity='0.24'/%3E%3Cstop offset='1' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='d' width='100%' height='100%'%3E%3CfeTurbulence baseFrequency='.004 1.1' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .05 0 0 0 0 .02 0 0 0 4.5 -2.02'/%3E%3CfeComposite in2='SourceGraphic' operator='in'/%3E%3C/filter%3E%3Cfilter id='l' width='100%' height='100%'%3E%3CfeTurbulence baseFrequency='.007 1.43' numOctaves='5' seed='19' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .78 0 0 0 0 .62 0 0 0 2.6 -1.43'/%3E%3CfeComposite in2='SourceGraphic' operator='in'/%3E%3C/filter%3E%3C/defs%3E%3Crect y='221' width='600' height='12' fill='url(%23s)'/%3E%3Crect y='204' width='600' height='16' fill='url(%23f)'/%3E%3Crect y='204' width='600' height='16' filter='url(%23d)'/%3E%3Crect y='204' width='600' height='16' filter='url(%23l)'/%3E%3Crect y='204' width='600' height='1.4' fill='%23fff' opacity='.28'/%3E%3Crect y='219' width='600' height='1' opacity='.4'/%3E%3C/svg%3E"); /* asse in legno con venature (SVG), tessera da 600x230 px */
   --board-img: var(--board-light);
-  --wall: #2F5457; --wall-ink: #E9E2D2; /* parete dietro ai libri (v122), come nell'icona, e testo che ci sta sopra */
+  /* parete dietro ai libri (v122) e testo che ci sta sopra: salvia in chiaro, petrolio (come l'icona) in scuro; poi luce e ombre della nicchia */
+  --wall: #CFD9CF; --wall-ink: #3D4F4C; --wall-luce: rgba(255,255,255,.45); --wall-lato: rgba(38,62,56,.20);
+  --wall-alto: rgba(38,62,56,.26); --wall-alto2: rgba(38,62,56,.05); --wall-basso: rgba(38,62,56,.10); --wall-orlo: inset 0 8px 14px -8px rgba(38,62,56,.45), inset 0 0 0 1px rgba(38,62,56,.14);
+  --spine-om: 4px 0 6px -2px rgba(60,40,25,.40), 0 2px 3px rgba(60,40,25,.35); --finto: rgba(38,62,56,.22);
   /* volume del dorso (v122): luce da sinistra, ombra verso il dorso vicino */
   --volume: linear-gradient(90deg, rgba(0,0,0,.40), rgba(0,0,0,.04) 16%, rgba(255,255,255,.20) 32%, rgba(255,255,255,.02) 50%, rgba(0,0,0,.14) 80%, rgba(0,0,0,.44)), linear-gradient(rgba(255,255,255,.32), transparent 3px);
   --shadow: rgba(28, 42, 43, .16);
@@ -34,7 +37,9 @@
   :root {
     --bg: #131919; --surface: #1C2425; --ink: #E5E8E1; --muted: #97A29F; --rule: #2E3939;
     --accent: #F06A5C; --accent-ink: #1A0E0C; --title: #F4EAD8; --wood: #4B3222; --wood-hi: #654532; --shelf: #92472D; --shelf-hi: #B66C4A; --shelf-lo: #6B311E;
-    --wall: #24403F;
+    --wall: #24403F; --wall-ink: #E9E2D2; --wall-luce: rgba(255,214,150,.26); --wall-lato: rgba(0,0,0,.40);
+    --wall-alto: rgba(0,0,0,.50); --wall-alto2: rgba(0,0,0,.10); --wall-basso: rgba(0,0,0,.20); --wall-orlo: inset 0 10px 16px -6px rgba(0,0,0,.55);
+    --spine-om: 5px 0 7px -2px rgba(0,0,0,.5), 0 3px 3px rgba(0,0,0,.45); --finto: rgba(244,234,216,.34);
     --board-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='230'%3E%3Cdefs%3E%3ClinearGradient id='f' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23B66C4A'/%3E%3Cstop offset='.25' stop-color='%2392472D'/%3E%3Cstop offset='1' stop-color='%236B311E'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-opacity='0.5'/%3E%3Cstop offset='1' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='d' width='100%' height='100%'%3E%3CfeTurbulence baseFrequency='.004 1.1' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .05 0 0 0 0 .02 0 0 0 4.5 -2.02'/%3E%3CfeComposite in2='SourceGraphic' operator='in'/%3E%3C/filter%3E%3Cfilter id='l' width='100%' height='100%'%3E%3CfeTurbulence baseFrequency='.007 1.43' numOctaves='5' seed='19' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .78 0 0 0 0 .62 0 0 0 2.6 -1.43'/%3E%3CfeComposite in2='SourceGraphic' operator='in'/%3E%3C/filter%3E%3C/defs%3E%3Crect y='221' width='600' height='12' fill='url(%23s)'/%3E%3Crect y='204' width='600' height='16' fill='url(%23f)'/%3E%3Crect y='204' width='600' height='16' filter='url(%23d)'/%3E%3Crect y='204' width='600' height='16' filter='url(%23l)'/%3E%3Crect y='204' width='600' height='1.4' fill='%23fff' opacity='.28'/%3E%3Crect y='219' width='600' height='1' opacity='.4'/%3E%3C/svg%3E");
     --shadow: rgba(0,0,0,.45); --scrim: rgba(0,0,0,.6); color-scheme: dark;
     --paper: #222B2C; --paper-off: #182021; --paper-line: rgba(244, 234, 216, .07); /* scheda del catalogo */
@@ -98,11 +103,11 @@ h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 
   /* due livelli: l'ultima asse in fondo (16 px) e quelle che si ripetono sotto ogni fila (passo 230 px) */
   /* v122: dietro, la parete in una nicchia: fianchi in ombra, luce in alto a sinistra di ogni fila, ombra dell'asse sopra */
   background: var(--board-img) left bottom -10px / 600px 230px repeat-x, var(--board-img) 0 14px / 600px 230px repeat-x,
-    linear-gradient(90deg, rgba(0,0,0,.40), transparent 9px calc(100% - 9px), rgba(0,0,0,.40)),
-    radial-gradient(240px 110px at 34% 92px, rgba(255,214,150,.26), transparent) 0 14px / 100% 230px repeat-y,
-    linear-gradient(rgba(0,0,0,.50), rgba(0,0,0,.10) 34px, transparent 80px, rgba(0,0,0,.20) 205px) 0 14px / 100% 230px repeat-y, var(--wall);
-  border-radius: 14px; box-shadow: inset 0 10px 16px -6px rgba(0,0,0,.55); }
-.row .spine { box-shadow: 5px 0 7px -2px rgba(0,0,0,.5), 0 3px 3px rgba(0,0,0,.45); }
+    linear-gradient(90deg, var(--wall-lato), transparent 9px calc(100% - 9px), var(--wall-lato)),
+    radial-gradient(240px 110px at 34% 92px, var(--wall-luce), transparent) 0 14px / 100% 230px repeat-y,
+    linear-gradient(var(--wall-alto), var(--wall-alto2) 32px, transparent 76px, var(--wall-basso) 205px) 0 14px / 100% 230px repeat-y, var(--wall);
+  border-radius: 14px; box-shadow: var(--wall-orlo); }
+.row .spine { box-shadow: var(--spine-om); }
 .row .spine:focus-visible { outline-color: var(--wall-ink); }
 .row .spine { margin-top: calc(204px - var(--h)); }
 .spine { border: 0; padding: 12px 0 8px; border-radius: 4px 4px 2px 2px; color: var(--spine-ink); position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; background-size: 100% 100%; background-position: center; transition: transform .18s ease; }
@@ -110,10 +115,11 @@ h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 
 .spine:not(.fromcover, .photo)::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: var(--volume); pointer-events: none; }
 .spine .t { flex: 1; min-height: 0; writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--display); font-size: 14px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; z-index: 2; }
 .spine .au { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; font-weight: 600; letter-spacing: .03em; opacity: .9; white-space: nowrap; max-height: 64px; overflow: hidden; position: relative; z-index: 2; }
-/* dorso ricavato dalla copertina: i suoi colori sfumati (v122), così il titolo si legge. `.tinta` taglia la sfumatura anche quando
+/* dorso ricavato dalla copertina: una tinta unita come la stoffa (v122), presa dal centro
+   dell'immagine ingrandita, così il titolo si legge. `.tinta` taglia ciò che esce anche quando
    il dorso lascia uscire il pallino. */
 .spine .tinta { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; }
-.spine .tinta img { width: 100%; height: 100%; object-fit: cover; filter: blur(9px) saturate(1.8) contrast(.72) brightness(.53); transform: scale(1.5); }
+.spine .tinta img { width: 100%; height: 100%; object-fit: cover; filter: blur(10px) saturate(1.9) contrast(.78) brightness(.52); transform: scale(14); }
 .spine.fromcover .shade { position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: var(--volume), rgba(10,18,18,.10); }
 .spine.fromcover .t, .spine.fromcover .au { text-shadow: 0 1px 2px rgba(0,0,0,.8); }
 /* dorso fotografato */
@@ -1009,6 +1015,6 @@ body.in-porta { padding: 0; } /* sul computer il corpo lascia posto alla colonna
 /* Apertura dopo l'accesso (v118): scaffale con dorsi finti mentre i libri arrivano dal cloud */
 .in-apertura #tally { display: none; }
 .in-apertura .shelf-link em, .in-apertura #n-all, .in-apertura .pill b { visibility: hidden; }
-.finto { margin-top: calc(204px - var(--h)); border-radius: 3px 3px 1px 1px; background: rgba(244,234,216,.34); animation: finto 1.4s ease-in-out infinite alternate; }
+.finto { margin-top: calc(204px - var(--h)); border-radius: 3px 3px 1px 1px; background: var(--finto); animation: finto 1.4s ease-in-out infinite alternate; }
 @keyframes finto { from { opacity: .45; } to { opacity: .9; } }
 @media (prefers-reduced-motion: reduce) { .finto { animation: none; } }

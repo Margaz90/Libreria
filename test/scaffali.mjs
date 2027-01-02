@@ -2,7 +2,8 @@
 import { APP, ok, newPage, libri108 } from './lib.mjs';
 
 const PNG = c => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${c}"/></svg>`;
-const COVER = { bianca: '#FFFFFF', gialla: '#FFD21F', nera: '#101010' };
+const RIGHE = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#fff"/>${[0, 1, 2, 3, 4].map(i => `<rect y="${i * 60}" width="200" height="30" fill="#0A3060"/>`).join('')}</svg>`;
+const COVER = { righe: '', bianca: '#FFFFFF', gialla: '#FFD21F', nera: '#101010' };
 const libro = (id, x = {}) => ({ id, title: 'Titolo di prova ' + id, author: 'Anna Rossi', pages: 400, status: 'letto', rating: 4, started: '2025-03-01', finished: '2025-03-20', added: 1e12, updated: 1e12, isbn: '', ...x });
 const carica = async (p, l) => { await p.goto(APP + '/'); await p.evaluate(l => localStorage.setItem('libreria-diego-v1', JSON.stringify(l)), l); await p.reload(); await p.waitForSelector('#main .row'); await p.waitForTimeout(500); };
 const LUM = `(c => { const f = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); })`;
@@ -15,9 +16,9 @@ const contrasto = (p, a, b) => p.evaluate(`((a, b) => { const L = ${LUM}; const 
 
 async function prova(browser, dark, width, height) {
   const tag = `${width} ${dark ? 'scuro' : 'chiaro'}`, p = await newPage(browser, { dark, width, height });
-  await p.route(/covers\.openlibrary\.org\/b\/id\//, r => { const k = /id\/(\w+)/.exec(r.request().url())[1]; return COVER[k] ? r.fulfill({ contentType: 'image/svg+xml', body: PNG(COVER[k]) }) : r.abort(); });
+  await p.route(/covers\.openlibrary\.org\/b\/id\//, r => { const k = /id\/(\w+)/.exec(r.request().url())[1]; return k in COVER ? r.fulfill({ contentType: 'image/svg+xml', body: k === 'righe' ? RIGHE : PNG(COVER[k]) }) : r.abort(); });
   const cop = k => `https://covers.openlibrary.org/b/id/${k}-L.jpg`;
-  await carica(p, [libro('bianca', { cover: cop('bianca') }), libro('gialla', { cover: cop('gialla') }), libro('nera', { cover: cop('nera') }), libro('rotta', { cover: cop('rotta') }), libro('disegnato'), libro('vecchio', { cover: cop('bianca'), rating: 0, started: '', finished: '' }), libro('pila', { status: 'da-leggere', rating: 0, started: '', finished: '' })]);
+  await carica(p, [libro('bianca', { cover: cop('bianca') }), libro('gialla', { cover: cop('gialla') }), libro('nera', { cover: cop('nera') }), libro('rotta', { cover: cop('rotta') }), libro('righe', { cover: cop('righe') }), libro('disegnato'), libro('vecchio', { cover: cop('bianca'), rating: 0, started: '', finished: '' }), libro('pila', { status: 'da-leggere', rating: 0, started: '', finished: '' })]);
 
   const muro = await p.evaluate(() => { const r = document.querySelector('#main [data-shelf="letto"] .row'), s = getComputedStyle(r); return { c: s.backgroundColor, img: s.backgroundImage, bg: getComputedStyle(document.body).backgroundColor }; });
   ok(`${tag}: dietro ai libri c'è la parete, non lo sfondo della pagina`, !/rgba\(0, 0, 0, 0\)/.test(muro.c) && muro.c !== muro.bg, muro.c);
@@ -28,6 +29,13 @@ async function prova(browser, dark, width, height) {
     const c = await contrasto(p, await colore(p, d), [251, 246, 236]);
     ok(`${tag}: titolo leggibile sul dorso con copertina ${k} (≥ 4,5)`, c >= 4.5, c.toFixed(2));
   }
+  const parete = muro.c.match(/[\d.]+/g).slice(0, 3).map(Number), chiara = await contrasto(p, parete, [0, 0, 0]);
+  ok(`${tag}: parete ${dark ? 'petrolio' : 'salvia chiara'}`, dark ? chiara < 4 : chiara > 12, chiara.toFixed(1));
+  const punti = [];
+  const e = await p.evaluate(() => { const e = document.querySelector('#main [data-id="righe"]'), r = e.getBoundingClientRect(); e.querySelector('.t').style.visibility = e.querySelector('.au').style.visibility = 'hidden'; return { x: r.x + r.width * .4, y: r.y, w: r.width * .2, h: r.height }; });
+  for (let i = 1; i < 12; i++) punti.push((await colore(p, { x: e.x, y: e.y + e.h * i / 12.5, width: e.w, height: 4 })).reduce((a, b) => a + b) / 3);
+  const salto = Math.max(...punti) - Math.min(...punti);
+  ok(`${tag}: dorso a tinta di stoffa, senza le macchie della copertina`, salto <= 12, salto.toFixed(1));
   // Il dorso col pallino lascia uscire il pallino, non la copertina sfumata
   const esce = await p.evaluate(() => { const e = document.querySelector('#main [data-id="vecchio"]'), i = e.querySelector('img'); let n = i.parentElement, chiuso = false; while (n && n !== e) { if (getComputedStyle(n).overflow === 'hidden') chiuso = true; n = n.parentElement; } return { chiuso, badge: !!e.querySelector('.badge'), visibile: getComputedStyle(e).overflow }; });
   ok(`${tag}: dorso col pallino: la copertina resta dentro, il pallino sporge`, esce.chiuso && esce.badge && esce.visibile === 'visible', JSON.stringify(esce));
