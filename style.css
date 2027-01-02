@@ -115,11 +115,11 @@ h1 .rib { display: inline-block; width: .18em; height: 1.08em; margin: 0 .1em 0 
 .spine:not(.fromcover, .photo)::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: var(--volume); pointer-events: none; }
 .spine .t { flex: 1; min-height: 0; writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--display); font-size: 14px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; z-index: 2; }
 .spine .au { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; font-weight: 600; letter-spacing: .03em; opacity: .9; white-space: nowrap; max-height: 64px; overflow: hidden; position: relative; z-index: 2; }
-/* dorso ricavato dalla copertina: una tinta unita come la stoffa (v122), presa dal centro
-   dell'immagine ingrandita, così il titolo si legge. `.tinta` taglia ciò che esce anche quando
+/* dorso ricavato dalla copertina: i suoi colori sfumati (v122; la tinta unita
+   è stata provata e scartata da Diego), così il titolo si legge. `.tinta` taglia ciò che esce anche quando
    il dorso lascia uscire il pallino. */
 .spine .tinta { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; }
-.spine .tinta img { width: 100%; height: 100%; object-fit: cover; filter: blur(10px) saturate(1.9) contrast(.78) brightness(.52); transform: scale(14); }
+.spine .tinta img { width: 100%; height: 100%; object-fit: cover; filter: blur(9px) saturate(1.8) contrast(.72) brightness(.53); transform: scale(1.5); }
 .spine.fromcover .shade { position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: var(--volume), rgba(10,18,18,.10); }
 .spine.fromcover .t, .spine.fromcover .au { text-shadow: 0 1px 2px rgba(0,0,0,.8); }
 /* dorso fotografato */

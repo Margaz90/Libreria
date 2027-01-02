@@ -35,7 +35,7 @@ async function prova(browser, dark, width, height) {
   const e = await p.evaluate(() => { const e = document.querySelector('#main [data-id="righe"]'), r = e.getBoundingClientRect(); e.querySelector('.t').style.visibility = e.querySelector('.au').style.visibility = 'hidden'; return { x: r.x + r.width * .4, y: r.y, w: r.width * .2, h: r.height }; });
   for (let i = 1; i < 12; i++) punti.push((await colore(p, { x: e.x, y: e.y + e.h * i / 12.5, width: e.w, height: 4 })).reduce((a, b) => a + b) / 3);
   const salto = Math.max(...punti) - Math.min(...punti);
-  ok(`${tag}: dorso a tinta di stoffa, senza le macchie della copertina`, salto <= 12, salto.toFixed(1));
+  ok(`${tag}: il dorso tiene le macchie di colore della copertina, sfumate`, salto > 12, salto.toFixed(1));
   // Il dorso col pallino lascia uscire il pallino, non la copertina sfumata
   const esce = await p.evaluate(() => { const e = document.querySelector('#main [data-id="vecchio"]'), i = e.querySelector('img'); let n = i.parentElement, chiuso = false; while (n && n !== e) { if (getComputedStyle(n).overflow === 'hidden') chiuso = true; n = n.parentElement; } return { chiuso, badge: !!e.querySelector('.badge'), visibile: getComputedStyle(e).overflow }; });
   ok(`${tag}: dorso col pallino: la copertina resta dentro, il pallino sporge`, esce.chiuso && esce.badge && esce.visibile === 'visible', JSON.stringify(esce));
