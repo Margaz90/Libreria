@@ -1,0 +1,4 @@
+/* B · Il libro in mano: il libro che stai leggendo è un oggetto vero, con il segnalibro alla tua pagina */
+.hero .rcard { grid-template-columns: 150px 1fr; background: none; border: 0; box-shadow: none; padding: 6px 2px 0 8px; gap: 18px 16px; }
+.hero .rcard .rbody { align-self: center; gap: 6px; } .hero .rbody h3 { font-size: 30px; line-height: 1.05; } .rlabel { text-transform: none !important; letter-spacing: 0 !important; font-size: 14px !important; } .hero .rmeta { font-size: 15px; }
+.row .spine { box-shadow: 3px 0 5px -2px rgba(0,0,0,.45); } .shelf-head { border-bottom-width: 0; } .shelf-head h2 { font-size: 24px; }

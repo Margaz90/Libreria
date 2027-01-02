@@ -1,0 +1,8 @@
+/* C · Sala lettura: tutta l'app è la parete dell'icona, con la luce della lampada */
+:root { --bg: #20393B; --surface: #294648; --ink: #F1EADC; --muted: #B7C3BD; --rule: #3C5A5B; --title: #F4EAD8; --accent: #FF8A7B; --accent-ink: #1E1210; }
+body { background: radial-gradient(520px 420px at 30% 190px, rgba(255,205,135,.34), transparent), linear-gradient(#2B4B4D, #182C2E 720px) !important; background-attachment: fixed !important; }
+.hero .rcard { grid-template-columns: 150px 1fr; background: none; border: 0; box-shadow: none; padding: 6px 2px 0 8px; gap: 18px 16px; }
+.hero .rbody { align-self: center; gap: 6px; } .hero .rbody h3 { font-size: 30px; line-height: 1.05; } .rlabel { text-transform: none !important; letter-spacing: 0 !important; font-size: 14px !important; } .hero .rmeta { font-size: 15px; }
+.toolbar, .toolbar::before { background: transparent !important; box-shadow: none !important; }
+.shelf-head { border-bottom: 0; } .shelf-head h2 { font-size: 24px; }
+.row { margin: 0 -16px; width: calc(100% + 32px); padding-left: 24px; padding-right: 24px; } .row .spine { box-shadow: 6px 0 9px -2px rgba(0,0,0,.6), 0 3px 3px rgba(0,0,0,.5); }

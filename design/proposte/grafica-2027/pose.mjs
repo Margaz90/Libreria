@@ -1,0 +1,32 @@
+import fs from 'node:fs';
+import { chromium, APP, startServers, newPage } from '/home/user/Libreria/test/lib.mjs';
+const S='/tmp/claude-0/s/859323388357/scratchpad/gr/', T=JSON.parse(fs.readFileSync(S+'t.json'));
+const srv=await startServers(), b=await chromium.launch();
+const PAL=[['#1F3A4D','#E8C468','#F3EBDD'],['#C8452F','#F4E3C8','#1E1A18'],['#2F6B57','#F2D9A0','#F7F2E6'],['#E3A72F','#7A2E1D','#2A1B14'],['#101418','#D8352A','#F1EEE8'],['#D9C7A3','#8A5A33','#3A2A1C'],['#5A7FA8','#F6EFE2','#12233A'],['#7B3B5E','#F0B8A0','#FBF1E8']];
+if(!fs.existsSync(S+'cov/23.jpg')||fs.statSync(S+'cov/14.jpg').size===37706){ const p=await b.newPage({viewport:{width:400,height:600}});
+ for(let i=0;i<T.length;i++){ const [t,a]=T[i],[bg,c,ink]=PAL[(i*3+(i>>3))%8]; const r=n=>((Math.sin(i*97+n*31)+1)/2);
+  const art=[()=>Array.from({length:7},(_,k)=>`<circle cx="200" cy="400" r="${190-k*26}" fill="${k%2?bg:c}"/>`).join(''),()=>`<circle cx="${140+r(1)*120}" cy="330" r="92" fill="${c}"/><path d="M0 470Q120 380 210 450T400 420V600H0Z" fill="${ink}" opacity=".85"/><path d="M0 530Q150 450 400 520V600H0Z" fill="${c}" opacity=".5"/>`,()=>Array.from({length:9},(_,k)=>`<rect x="${20+k*41}" y="${300+r(k)*170}" width="33" height="300" fill="${k%3?c:ink}"/>`).join(''),()=>`<path d="M200 250L340 540H60Z" fill="${c}"/><circle cx="200" cy="440" r="48" fill="${bg}"/>`,()=>Array.from({length:40},(_,k)=>`<circle cx="${25+(k%8)*50}" cy="${300+(k>>3)*55}" r="${6+r(k)*17}" fill="${k%4?c:ink}"/>`).join('')][i%5]();
+  await p.setContent(`<style>body{margin:0;width:400px;height:600px;background:${bg};position:relative;color:${ink==='#F3EBDD'||ink[1]==='F'?ink:ink};font-family:${i%2?'Georgia,serif':'Inter,sans-serif'}}svg{position:absolute;inset:0}h1{position:absolute;left:28px;right:28px;top:${70}px;margin:0;font-size:${t.length>16?44:56}px;line-height:1.02;font-weight:${i%2?600:800}}p{position:absolute;left:28px;top:26px;margin:0;font-size:21px}</style><svg viewBox="0 0 400 600">${art}</svg><p>${a}</p><h1>${t}</h1>`);
+  await p.screenshot({path:S+`cov/${i}.jpg`,type:'jpeg',quality:88}); } await p.close(); }
+const Y=2026, iso=(m,d)=>`${Y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+const libri=T.map(([title,author,pages],i)=>({id:'l'+i,title,author,pages,cover:`https://covers.openlibrary.org/b/id/${9000+i}-L.jpg`,year:1950+i,genre:'Romanzo',added:1e12+i*1e8,updated:1e12,isbn:'',synopsis:i===0?"Nel 1327 il frate Guglielmo da Baskerville arriva in un'abbazia dove i monaci muoiono uno dopo l'altro. Al centro di tutto c'è una biblioteca che è un labirinto, e un libro che nessuno deve leggere.":'',...(i<1?{status:'in-lettura',page:318,started:iso(12,12)}:i<16?{status:'letto',rating:3+i%3,started:iso(Math.max(1,i%12),2),finished:iso(Math.max(1,i%12),8+i)}:{status:'da-leggere'})}));
+fs.writeFileSync(S+'libri.json',JSON.stringify(libri));
+const lib=fs.readFileSync(S+'/../font/F.ttf');
+async function giro(dark,w=390,h=844){ const c=b.newContext.bind(b); const p=await newPage({newContext:o=>c({...o,deviceScaleFactor:2})},{dark,width:w,height:h});
+ await p.unroute(/www\.googleapis\.com\/books|itunes\.apple\.com|openlibrary\.org|mzstatic\.com|wikidata\.org/); await p.route(/openlibrary\.org|googleapis\.com\/books|itunes|mzstatic|wikidata/,r=>{const m=/id\/(90\d\d)/.exec(r.request().url()); return m?r.fulfill({contentType:'image/jpeg',body:fs.readFileSync(S+`cov/${m[1]-9000}.jpg`)}):r.abort();});
+ await p.goto(APP+'/'); await p.evaluate(l=>{localStorage.setItem('libreria-diego-v1',JSON.stringify(l));localStorage.setItem('libreria-settings',JSON.stringify({goals:{2026:20,2027:20}}));},libri); await p.reload(); await p.waitForTimeout(900);
+ const font=async()=>{await p.addStyleTag({content:`@font-face{font-family:Fraunces;src:url(data:font/ttf;base64,${lib.toString('base64')});font-weight:100 900}`}); await p.evaluate(()=>document.fonts.load('600 20px Fraunces')); await p.waitForTimeout(300)};
+ await font(); return p; }
+if(false){ for(const d of [false,true]){ const p=await giro(d),k=d?'s':'c'; await p.screenshot({path:S+`oggi-${k}-lib.png`});
+ await p.evaluate(()=>document.querySelector('#main [data-id="l1"], [data-id="l1"]').click()); await p.waitForTimeout(700); await p.screenshot({path:S+`oggi-${k}-scheda.png`}); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+ await p.evaluate(()=>[...document.querySelectorAll('nav button, .tabbar button, button')].find(x=>/^Statistiche/.test(x.textContent.trim())&&x.offsetParent)?.click()); await p.waitForTimeout(700); await p.screenshot({path:S+`oggi-${k}-stat.png`}); await p.close2(); } }
+
+const D='/home/user/Libreria/design/proposte/grafica-2027/', com=fs.readFileSync(D+'comune.css','utf8');
+const in3d=(p,sel,w,ry,pct)=>p.evaluate(([sel,w,ry,pct])=>{const c=document.querySelector(sel); const im=c.querySelector('img').src, col=c.style.backgroundColor, t=c.querySelector('.ct').textContent; const b=document.createElement('div'); b.className='b3'; const d=Math.round(w*.26);
+ b.style.cssText='--w:'+w+'px;--d:'+d+'px;--ry:'+ry+'deg;--pct:'+pct+'%;--c:'+col; b.innerHTML='<i class="om"></i><div class="in"><i class="bk"></i><i class="sp"><img src="'+im+'"><span>'+t+'</span></i><i class="pg"><b></b></i></div>'; c.replaceWith(b); b.querySelector('.in').append(c); if(pct<0) b.querySelector('.pg b').remove(); b.closest('.sheet-top')?.style.setProperty('--c',col);},[sel,w,ry,pct]);
+const via=p=>p.evaluate(()=>[...document.querySelectorAll('body *')].filter(x=>x.children.length<2&&/Cerco novità/.test(x.textContent)).forEach(x=>{let e=x;while(e.parentElement&&e.parentElement.textContent.trim()===e.textContent.trim())e=e.parentElement;e.remove()}));
+for(const k of (process.argv[2]||'a,b,c').split(',')){ const dark=k.length>1, n=k[0]; const p=await giro(dark); await via(p); if(n!=='o') await p.addStyleTag({content:com+fs.readFileSync(D+n+'.css','utf8')});
+ if(!'ao'.includes(n)) await in3d(p,'.hero .cover',n==='d'?106:128,-30,62); await p.waitForTimeout(500); await p.screenshot({path:S+'p-'+k+'-lib.png'});
+ await p.evaluate(()=>window.scrollTo(0,330)); await p.waitForTimeout(400); await p.screenshot({path:S+'p-'+k+'-giu.png'}); await p.evaluate(()=>window.scrollTo(0,0));
+ await p.evaluate(n=>{if(n!=='o')document.documentElement.classList.add('conscheda');document.querySelector('#main [data-id="l9"]').click()},n); await p.waitForTimeout(600); if(n!=='o') await in3d(p,'.sheet-top .cover',120,32,-1); await p.waitForTimeout(400); await p.screenshot({path:S+'p-'+k+'-scheda.png'}); await p.close2(); }
+await b.close(); process.exit(0);
